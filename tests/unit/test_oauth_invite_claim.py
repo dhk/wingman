@@ -780,3 +780,61 @@ def test_the_cli_refuses_to_fund_a_slug_only_invite(world: _World) -> None:
 
     assert result.exit_code == 1
     assert world.store.invites() == []
+
+
+@pytest.mark.parametrize("funded", [True, False])
+def test_cli_revoke_mentions_funding_only_for_a_funded_invite(world: _World, funded: bool) -> None:
+    from typer.testing import CliRunner
+
+    from wingman.cli.main import app
+
+    _invite_funded(world) if funded else world.invite()
+
+    result = CliRunner().invoke(
+        app, ["tenant", "oauth-invite-revoke", "pat", "--identities", str(world.identity_path)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert ("keeps funded = true" in result.output) is funded
+
+
+def test_cli_approve_still_reports_success_if_the_registry_cannot_be_reread(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from wingman.cli import main
+
+    def approved_then_registry_breaks(**_kwargs: object) -> Path:
+        world.registry.write_text("not [ toml")
+        return world.data_root / "pat"
+
+    monkeypatch.setattr(
+        "wingman.infrastructure.oauth_onboarding.approve_pending_tenant",
+        approved_then_registry_breaks,
+    )
+    monkeypatch.setattr(main, "_issuers_for_binding_or_exit", lambda *_: (MCP_ISSUER,))
+    monkeypatch.setattr("wingman.infrastructure.tenant_process.signal_reload", lambda *_args: None)
+
+    result = CliRunner().invoke(
+        main.app,
+        [
+            "tenant",
+            "oauth-approve",
+            "pat",
+            "--issuer",
+            MCP_ISSUER,
+            "--subject",
+            SUB,
+            "--identities",
+            str(world.identity_path),
+            "--registry",
+            str(world.registry),
+            "--data-root",
+            str(world.data_root),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Approved 'pat'" in result.output and "funded=unknown" in result.output
+    assert "Bound under" in result.output

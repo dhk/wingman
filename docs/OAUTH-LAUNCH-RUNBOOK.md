@@ -10,7 +10,8 @@ The launch is additive for existing tenants and OAuth-only for new invitees:
 - existing capability tenants keep working during the migration window;
 - an existing tenant may also receive an OAuth identity binding to the same
   workspace;
-- a new invitee receives an isolated, unprivileged, unfunded workspace and no
+- a new invitee receives an isolated, unprivileged workspace (unfunded unless
+  the operator chose `--funded` on their email invite) and no
   `mcp-http-token` file or permanent `/mcp/{token}` URL;
 - login never grants a tenant by itself. An invite or explicit operator
   approval is the trust decision.
@@ -210,7 +211,7 @@ sudo /home/wingman-shared/.local/bin/wingman tenant oauth-invite \
 Or many at once with `--from-csv invites.csv` instead of `--email/--slug`
 (header `email,slug`; every row is checked before any is saved, and errors
 name lines, not addresses). It needs sudo because it adds the empty,
-unprivileged, unfunded tenant to the root-owned registry now; nobody can reach
+unprivileged tenant (unfunded unless `--funded`) to the root-owned registry now; nobody can reach
 it until a sign-in claims it. The command signals the running service to
 reload. The address is stored only as a keyed hash; matching expires after
 `--expires-days` (default 30). `oauth-invites` lists them (slug, kind, expiry,

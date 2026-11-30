@@ -20,6 +20,7 @@ from wingman.infrastructure.config import (
     tenant_config_scope,
 )
 from wingman.infrastructure.oauth_onboarding import (
+    OAuthOnboardingError,
     OAuthOnboardingStore,
     onboarding_path_for,
     pending_reference,
@@ -436,3 +437,97 @@ def test_without_the_helper_approve_falls_back_to_the_printed_command(
     assert "sudo wingman tenant oauth-approve newcomer" in result
     assert "helper is not installed" in result
     assert "newcomer" not in {t.slug for t in load_registry(tmp_path / "tenants.toml")}
+
+
+# --- funded invites are visible before they cost anything (RFC-087) ------------
+
+
+def _funded_invite(tmp_path: Path, slug: str = "newcomer") -> list[Tenant]:
+    """A funded email invite and the registry entry the root-run invite leaves."""
+    _store(tmp_path).reserve_email_invites(
+        [("pat@example.com", slug)], existing_slugs=set(), funded=True
+    )
+    registry = tmp_path / "tenants.toml"
+    registry.write_text(
+        registry.read_text()
+        + f'\n[[tenant]]\nslug = "{slug}"\ndata_dir = "{tmp_path / "tenants" / slug}"\n'
+        + "funded = true\n"
+    )
+    return list(load_registry(registry))
+
+
+def test_revoking_a_funded_invite_warns_that_the_entry_stays_funded(
+    box: dict[str, Tenant], tmp_path: Path
+) -> None:
+    _funded_invite(tmp_path)
+    assert "keeps funded = true" in _call(box["dhk"], action="revoke", slug="newcomer")
+    result = _call(box["dhk"], action="revoke", slug="newcomer", confirmed=True)
+    assert "Revoked invite" in result and "keeps funded = true" in result
+
+
+def test_revoking_an_unfunded_invite_says_nothing_about_funding(
+    box: dict[str, Tenant], tmp_path: Path
+) -> None:
+    _call(box["dhk"], action="reserve", slug="newcomer", confirmed=True)
+    assert "funded" not in _call(box["dhk"], action="revoke", slug="newcomer")
+    assert "funded" not in _call(box["dhk"], action="revoke", slug="newcomer", confirmed=True)
+
+
+@pytest.mark.parametrize("funded", [True, False])
+def test_the_printed_approve_command_warns_only_for_a_funded_tenant(
+    box: dict[str, Tenant], tmp_path: Path, funded: bool
+) -> None:
+    if funded:
+        tenants = _funded_invite(tmp_path)
+    else:
+        _call(box["dhk"], action="reserve", slug="newcomer", confirmed=True)
+        tenants = list(box.values())
+    _store(tmp_path).record_pending(ISSUER, "user_01ABC")
+
+    result = admin.approve_command(
+        _store(tmp_path),
+        "newcomer",
+        pending_reference(ISSUER, "user_01ABC"),
+        identities_path=tmp_path / "oauth-identities.toml",
+        registry_path=tmp_path / "tenants.toml",
+        tenants=tenants,
+    )
+
+    assert "sudo wingman tenant oauth-approve" in result
+    assert ("WARNING: 'newcomer' is funded" in result) is funded
+
+
+def test_approve_reports_a_state_failure_instead_of_raising(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store(tmp_path)
+    store.reserve_invite("newcomer", existing_slugs=set())
+    store.record_pending(ISSUER, "user_01ABC")
+    real = store.invites
+    calls: list[int] = []
+
+    def fails_second_time() -> object:
+        calls.append(1)
+        if len(calls) > 1:
+            raise OAuthOnboardingError("disk full")
+        return real()
+
+    monkeypatch.setattr(store, "invites", fails_second_time)
+
+    result = admin.approve(
+        store,
+        "newcomer",
+        pending_reference(ISSUER, "user_01ABC"),
+        confirmed=True,
+        identities_path=tmp_path / "oauth-identities.toml",
+        registry_path=tmp_path / "tenants.toml",
+        tenants=[],
+        trusted_issuers=(ISSUER,),
+        service_user="unused",
+        helper_available=True,
+        data_root=tmp_path / "tenants",
+        register=lambda *_: None,
+        reload_service=lambda _: None,
+    )
+
+    assert result == "Not approved: disk full. Nothing was changed."

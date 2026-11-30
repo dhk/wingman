@@ -1014,7 +1014,7 @@ def prepare_email_invites(
 
     The tenant registry is root-owned, so the shared service cannot add a
     tenant when someone signs in. The operator's invite (run with sudo, like
-    `oauth-approve`) does it here instead: an unprivileged, unfunded registry
+    `oauth-approve`) does it here instead: an unprivileged registry
     entry and an empty workspace that no identity can reach. A verified
     sign-in with the matching address then only binds the identity (#585).
     With `funded`, every row's tenant is registered operator-funded and its
@@ -1073,7 +1073,9 @@ def approve_pending_tenant(
     trusted_issuers: Sequence[str],
     register: Callable[[Path, str, Path], object] | None = None,
 ) -> Path:
-    """Consume one invite and create its isolated, unfunded tenant.
+    """Consume one invite and create its isolated, unprivileged tenant.
+
+    The tenant is unfunded unless a funded email invite already prepared it.
 
     `register` is the one step that writes the root-owned registry. The CLI
     runs as root and leaves it None (the in-process writer). The MCP tool runs

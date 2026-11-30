@@ -5255,10 +5255,10 @@ def tenant_oauth_invite_revoke_cmd(
         onboarding_path_for,
     )
 
+    store = OAuthOnboardingStore(onboarding_path_for(identities.expanduser()))
     try:
-        removed = OAuthOnboardingStore(onboarding_path_for(identities.expanduser())).revoke_invite(
-            slug
-        )
+        funded = any(item.slug == slug and item.funded for item in store.invites())
+        removed = store.revoke_invite(slug)
     except OAuthOnboardingError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -5268,8 +5268,12 @@ def tenant_oauth_invite_revoke_cmd(
     typer.echo(
         f"Revoked invite {slug!r}; any email hash was deleted. If it was an email invite, its "
         "prepared workspace stays registered but unbound (no one can reach it); remove its "
-        "registry entry and directory by hand if you do not want to reuse the slug. A "
-        "funded invite's entry keeps funded = true until you remove it."
+        "registry entry and directory by hand if you do not want to reuse the slug."
+        + (
+            " This invite was funded: its registry entry keeps funded = true until you remove it."
+            if funded
+            else ""
+        )
     )
 
 
@@ -5360,7 +5364,11 @@ def tenant_oauth_approve_cmd(
         approve_pending_tenant,
     )
     from wingman.infrastructure.tenant_process import TenantProcessSignalError, signal_reload
-    from wingman.infrastructure.tenants import tenant_registry_path
+    from wingman.infrastructure.tenants import (
+        TenantRegistryError,
+        load_registry,
+        tenant_registry_path,
+    )
 
     registry_path = (registry or tenant_registry_path()).expanduser()
     issuers = _issuers_for_binding_or_exit(issuer, oauth_config, oauth_web_config)
@@ -5388,11 +5396,14 @@ def tenant_oauth_approve_cmd(
         )
         raise typer.Exit(code=1) from exc
     # Normally false; true only for a tenant a funded email invite prepared.
-    tenants, _ = _load_registry_or_exit(registry_path)
-    funded = any(tenant.slug == slug and tenant.funded for tenant in tenants)
+    # The approval is already saved, so a failed read must not hide that.
+    try:
+        funded = any(t.slug == slug and t.funded for t in load_registry(registry_path))
+        funding = "true" if funded else "false"
+    except TenantRegistryError as exc:
+        funding = f"unknown (the tenant registry could not be read back: {exc})"
     typer.echo(
-        f"Approved {slug!r}: isolated workspace {data_dir}; privileged=false; "
-        f"funded={'true' if funded else 'false'}."
+        f"Approved {slug!r}: isolated workspace {data_dir}; privileged=false; funded={funding}."
     )
     typer.echo("Bound under: " + ", ".join(issuers))
     if signaled_pid is not None:
