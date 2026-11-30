@@ -5569,7 +5569,8 @@ def tenant_admin(
     only write with confirmed=true. 'approve' takes the slug and the ref of
     the waiting sign-in. With the root registration helper installed
     (RFC-086) it previews, then admits that person with confirmed=true; the
-    tenant is isolated, not privileged and not funded. Without the helper it
+    tenant is isolated and not privileged. It is not funded unless the operator
+    chose funding on its email invite, which the preview says. Without the helper it
     returns the exact `sudo wingman tenant oauth-approve` command to run on
     the host. This process never writes the root-owned registry itself.
 

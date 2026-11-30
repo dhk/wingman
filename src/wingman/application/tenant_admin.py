@@ -55,6 +55,7 @@ def render_overview(store: OAuthOnboardingStore) -> str:
             lines.append(
                 f"  {invite.slug}  kind={kind} created={_day(invite.created_at)} "
                 f"expires={expires} status={invite.status()}"
+                + (" funded=yes" if invite.funded else "")
             )
     else:
         lines.append("  none")
@@ -102,16 +103,22 @@ def revoke_invite(store: OAuthOnboardingStore, slug: str, *, confirmed: bool) ->
     """Withdraw an unclaimed invite. Previews unless `confirmed`."""
     slug = slug.strip()
     try:
-        known = any(invite.slug == slug for invite in store.invites())
+        invite = next((item for item in store.invites() if item.slug == slug), None)
     except OAuthOnboardingError as exc:
         return f"Not revoked: {exc}. Nothing was changed."
-    if not known:
+    if invite is None:
         return f"No reserved invite {slug!r}. Nothing was changed."
+    still_funded = (
+        " This invite is funded: its tenant entry keeps funded = true until the operator "
+        "removes it from the registry by hand."
+        if invite.funded
+        else ""
+    )
     if not confirmed:
         return (
             f"Preview: would withdraw the reserved invite {slug!r}, deleting any email hash "
             "with it. A workspace already prepared for an email invite stays registered but "
-            "unbound. Call again with confirmed=true to withdraw it."
+            f"unbound.{still_funded} Call again with confirmed=true to withdraw it."
         )
     try:
         removed = store.revoke_invite(slug)
@@ -119,7 +126,7 @@ def revoke_invite(store: OAuthOnboardingStore, slug: str, *, confirmed: bool) ->
         return f"Not revoked: {exc}. Nothing was changed."
     if not removed:
         return f"No reserved invite {slug!r}. Nothing was changed."
-    return f"Revoked invite {slug!r}; any email hash was deleted."
+    return f"Revoked invite {slug!r}; any email hash was deleted.{still_funded}"
 
 
 def _common_data_root(tenants: Sequence[Tenant]) -> str:
@@ -180,7 +187,14 @@ def _render_command(
             "\nReplace <data-root> with the directory that holds the tenant workspaces "
             "(existing tenants do not share one parent, so I could not infer it)."
         )
+    warning = (
+        f"WARNING: {slug!r} is funded. Approving bills this person's model use to the "
+        "operator's keys.\n\n"
+        if any(tenant.slug == slug and tenant.funded for tenant in tenants)
+        else ""
+    )
     return (
+        f"{warning}"
         "Run this on the Wingman host. It was not run from here, because creating the "
         "tenant writes the root-owned registry:\n\n"
         f"{command}{note}\n\n"
@@ -250,10 +264,18 @@ def approve(
     if isinstance(found, str):
         return f"Not approved: {found}. Nothing was changed."
     identity = found
+    # A funded email invite approved by hand keeps the funding the operator
+    # chose when inviting (RFC-087); say so, since it spends their keys.
+    try:
+        funded_invite = any(invite.slug == slug and invite.funded for invite in store.invites())
+    except OAuthOnboardingError as exc:
+        return f"Not approved: {exc}. Nothing was changed."
+    funded = funded_invite and any(tenant.slug == slug and tenant.funded for tenant in tenants)
+    funding = "funded (chosen on the invite)" if funded else "not funded"
     if not confirmed:
         return (
             f"Preview: would admit sign-in ref {pending_reference(identity.issuer, identity.subject)} "
-            f"as tenant {slug!r}: an isolated workspace, not privileged, not funded, bound on "
+            f"as tenant {slug!r}: an isolated workspace, not privileged, {funding}, bound on "
             "every surface this service trusts. Confirm the reference with the person first. "
             "Call again with confirmed=true to approve."
         )
@@ -278,7 +300,7 @@ def approve(
         pid = reload_service(registry_path)
     except TenantProcessSignalError as exc:  # best effort; the approval itself stands
         return (
-            f"Approved {slug!r} (workspace {data_dir}; not privileged, not funded), but the "
+            f"Approved {slug!r} (workspace {data_dir}; not privileged, {funding}), but the "
             f"service reload failed ({exc}). It will pick the tenant up at its next reload."
         )
     reloaded = (
@@ -287,6 +309,6 @@ def approve(
         else "No running service was found to signal; it loads at next start."
     )
     return (
-        f"Approved {slug!r}: isolated workspace {data_dir}; not privileged, not funded. "
+        f"Approved {slug!r}: isolated workspace {data_dir}; not privileged, {funding}. "
         f"{reloaded} Ask the person to reconnect."
     )
