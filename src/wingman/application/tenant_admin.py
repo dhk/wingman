@@ -55,6 +55,7 @@ def render_overview(store: OAuthOnboardingStore) -> str:
             lines.append(
                 f"  {invite.slug}  kind={kind} created={_day(invite.created_at)} "
                 f"expires={expires} status={invite.status()}"
+                + (" funded=yes" if invite.funded else "")
             )
     else:
         lines.append("  none")
@@ -250,10 +251,16 @@ def approve(
     if isinstance(found, str):
         return f"Not approved: {found}. Nothing was changed."
     identity = found
+    # A funded email invite approved by hand keeps the funding the operator
+    # chose when inviting (RFC-087); say so, since it spends their keys.
+    funded = any(invite.slug == slug and invite.funded for invite in store.invites()) and any(
+        tenant.slug == slug and tenant.funded for tenant in tenants
+    )
+    funding = "funded (chosen on the invite)" if funded else "not funded"
     if not confirmed:
         return (
             f"Preview: would admit sign-in ref {pending_reference(identity.issuer, identity.subject)} "
-            f"as tenant {slug!r}: an isolated workspace, not privileged, not funded, bound on "
+            f"as tenant {slug!r}: an isolated workspace, not privileged, {funding}, bound on "
             "every surface this service trusts. Confirm the reference with the person first. "
             "Call again with confirmed=true to approve."
         )
@@ -278,7 +285,7 @@ def approve(
         pid = reload_service(registry_path)
     except TenantProcessSignalError as exc:  # best effort; the approval itself stands
         return (
-            f"Approved {slug!r} (workspace {data_dir}; not privileged, not funded), but the "
+            f"Approved {slug!r} (workspace {data_dir}; not privileged, {funding}), but the "
             f"service reload failed ({exc}). It will pick the tenant up at its next reload."
         )
     reloaded = (
@@ -287,6 +294,6 @@ def approve(
         else "No running service was found to signal; it loads at next start."
     )
     return (
-        f"Approved {slug!r}: isolated workspace {data_dir}; not privileged, not funded. "
+        f"Approved {slug!r}: isolated workspace {data_dir}; not privileged, {funding}. "
         f"{reloaded} Ask the person to reconnect."
     )

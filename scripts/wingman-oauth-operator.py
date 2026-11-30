@@ -92,11 +92,18 @@ def main() -> int:
     )
     parser.add_argument("arguments", nargs="*")
     parser.add_argument("--csv", type=Path)
+    parser.add_argument(
+        "--funded",
+        action="store_true",
+        help="invite: pay for the invitee's model use with the operator's keys",
+    )
     args = parser.parse_args()
     if args.command == "invite" and not (
         (args.csv and not args.arguments) or (not args.csv and len(args.arguments) == 2)
     ):
         parser.error("invite needs <email> <slug> or --csv <file>")
+    if args.funded and args.command != "invite":
+        parser.error("--funded applies only to invite")
     expected = {"invites": 0, "pending": 0, "revoke": 1, "approve": 2, "bind": 2}
     if args.command in expected and len(args.arguments) != expected[args.command]:
         parser.error(f"{args.command}: expected {expected[args.command]} arguments")
@@ -133,6 +140,7 @@ def main() -> int:
                     "tenant",
                     "oauth-invite",
                     *operation,
+                    *(["--funded"] if args.funded else []),
                     *common,
                     "--registry",
                     str(registry),

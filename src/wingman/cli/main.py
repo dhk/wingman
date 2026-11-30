@@ -5052,6 +5052,12 @@ def tenant_oauth_invite_cmd(
     expires_days: int = typer.Option(
         30, "--expires-days", min=1, help="Days an email invite can be matched."
     ),
+    funded: bool = typer.Option(
+        False,
+        "--funded",
+        help="Email invites: pay for the invitee's model use with the operator's keys "
+        "(every row with --from-csv). Off unless given.",
+    ),
     identities: Path = typer.Option(
         ..., "--identities", help="OAuth identity-map TOML used by wingman-mcp."
     ),
@@ -5102,6 +5108,12 @@ def tenant_oauth_invite_cmd(
     if (email is not None or from_csv is not None) and data_root is None:
         fail("Email invites prepare the tenant now: give --data-root (and run with sudo).")
 
+    if funded and email is None and from_csv is None:
+        fail(
+            "--funded needs --email or --from-csv: a slug-only invite creates no tenant "
+            "to fund. Nothing was reserved."
+        )
+
     tenants, registry_path = _load_registry_or_exit(registry)
     existing = {tenant.slug for tenant in tenants}
     store = OAuthOnboardingStore(onboarding_path_for(identities.expanduser()))
@@ -5140,6 +5152,7 @@ def tenant_oauth_invite_cmd(
             service_user=service_user,
             expires_days=expires_days,
             first_line=first_line,
+            funded=funded,
         )
     except OAuthOnboardingError as exc:
         fail(f"{where}{exc}. No invite was left reserved for a tenant that was not prepared.")
@@ -5148,7 +5161,8 @@ def tenant_oauth_invite_cmd(
     typer.echo(
         f"Reserved {len(rows)} {noun}: {slugs}. Addresses are stored only as keyed hashes; "
         f"matching expires in {expires_days} days. Each empty workspace is prepared "
-        "(privileged=false; funded=false) and unreachable until that person signs in with "
+        f"(privileged=false; funded={'true' if funded else 'false'}) and unreachable until "
+        "that person signs in with "
         "the same WorkOS-verified address, on either surface, which lets them in with no "
         "further step."
     )
@@ -5222,7 +5236,7 @@ def tenant_oauth_invites_cmd(
         expires = day(invite.expires_at) if invite.expires_at is not None else "-"
         typer.echo(
             f"  {invite.slug}  kind={kind} created={day(invite.created_at)} "
-            f"expires={expires} status={invite.status()}"
+            f"expires={expires} status={invite.status()}" + (" funded=yes" if invite.funded else "")
         )
 
 
@@ -5254,7 +5268,8 @@ def tenant_oauth_invite_revoke_cmd(
     typer.echo(
         f"Revoked invite {slug!r}; any email hash was deleted. If it was an email invite, its "
         "prepared workspace stays registered but unbound (no one can reach it); remove its "
-        "registry entry and directory by hand if you do not want to reuse the slug."
+        "registry entry and directory by hand if you do not want to reuse the slug. A "
+        "funded invite's entry keeps funded = true until you remove it."
     )
 
 
@@ -5372,7 +5387,13 @@ def tenant_oauth_approve_cmd(
             err=True,
         )
         raise typer.Exit(code=1) from exc
-    typer.echo(f"Approved {slug!r}: isolated workspace {data_dir}; privileged=false; funded=false.")
+    # Normally false; true only for a tenant a funded email invite prepared.
+    tenants, _ = _load_registry_or_exit(registry_path)
+    funded = any(tenant.slug == slug and tenant.funded for tenant in tenants)
+    typer.echo(
+        f"Approved {slug!r}: isolated workspace {data_dir}; privileged=false; "
+        f"funded={'true' if funded else 'false'}."
+    )
     typer.echo("Bound under: " + ", ".join(issuers))
     if signaled_pid is not None:
         typer.echo(

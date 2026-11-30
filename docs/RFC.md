@@ -1714,3 +1714,17 @@ DB. The same CLI --all-tenants gate applies. This grants no provisioning authori
 **Why a sudoers rule rather than a daemon or systemd path unit.** A rule is one line an operator can read, `visudo` can check, and `rm` can remove, and the helper runs for the length of one call and holds nothing. A spooled request file or a socket would need its own authentication of the requester, which is the thing the rule already provides. **Alternatives.** *Group-writable registry* (rejected in RFC-085). *Wildcard sudoers arguments such as `oauth-approve *`* (rejected: globbed arguments can smuggle options, and the target is code the account can edit). *Run `wingman tenant oauth-approve` through sudo* (rejected, above). *Move the registry out of `/etc`* (rejected: it is root-owned so that the flags in it mean something). *Make the helper mandatory* (rejected: hosts that do not want a privileged component keep the printed command).
 
 **Revisit if.** A host needs the helper to check something the service account cannot forge, for example a one-time confirmation the super user answers outside chat. Email-bound invites from chat are wanted: they prepare a tenant at invite time and so need the same registration step, which now exists. The registry gains a second flag that approvals should be able to set, which would be a new decision, not a parameter.
+
+## RFC-087: Funding is chosen when an email invite is made — Durable decision
+
+**Decision.** `tenant oauth-invite --email/--from-csv` takes `--funded`, off by default. When given, the root-run invite registers the prepared tenant with `funded = true` and records `funded: true` on the invite. A verified sign-in claims a funded tenant only if its invite carries that record. This amends the RFC-081 amendment's rule that a sign-in only binds to a tenant that is not funded. Privileged and super-user tenants are still never claimable. Approving a funded email invite by hand (the wrong-address fallback) keeps the funding and writes nothing to the registry.
+
+**Why.** Funding only after the first sign-in meant the operator had to watch for it, edit the registry and reload, while a new person's model-backed tools refused. The operator already decides who is invited, and can decide who pays at the same moment.
+
+**What still holds.** The root-owned registry alone decides who spends the operator's keys. The invite record is service-writable, and forging it grants no funding; it only lets a claim accept a tenant root has already funded, which must also be unbound and carry the invite marker. The registration helper (RFC-086) is unchanged and still writes no flags.
+
+**Cost.** Admission by email has no operator step at sign-in, so whoever controls the invited address gets operator-funded inference. An unclaimed funded invite that expires or is revoked leaves `funded = true` on its registry entry, unreachable until someone is bound to it. The operator removes it by hand.
+
+**Not decided here.** Choosing funding from `tenant_admin`. It would need the helper to write `funded`, which would let anything that compromised the shared process register funded tenants. That needs its own decision.
+
+**Alternatives.** *Drop the funded check from the claim* (rejected: a hand edit or a wrong slug would hand funding to a claim nobody chose it for). *Trust the invite record and set the flag at claim time* (rejected: the service cannot write the registry, and should not).

@@ -93,3 +93,36 @@ def test_error_subjects_are_redacted_even_without_subject_label() -> None:
     assert "1234" in output
     issuer = "https://api.workos.com/user_management/client_synthetic"
     assert safe(issuer) == issuer
+
+
+@pytest.mark.parametrize("flags", [[], ["--funded"]])
+def test_invite_forwards_funded_only_when_asked(tmp_path: Path, flags: list[str]) -> None:
+    etc = tmp_path / "etc/wingman"
+    etc.mkdir(parents=True)
+    (etc / "oauth.env").write_text("WINGMAN_OAUTH_ARGS='--oauth-identities \"/test/map.toml\"'\n")
+    log = tmp_path / "calls"
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name, body in {
+        "getent": f'echo "wingman-shared:x:1:1::{tmp_path}/shared:/bin/bash"',
+        # Record what would run as root; execute nothing.
+        "sudo": f'[ "$1" = "-v" ] && exit 0; echo "$*" >> "{log}"',
+    }.items():
+        path = bindir / name
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(CTL), "invite", "pat@example.com", "pat", *flags],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            **os.environ,
+            "PATH": f"{bindir}:{os.environ['PATH']}",
+            "WINGMAN_HOST_ROOT": str(tmp_path),
+        },
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ("--funded" in log.read_text()) is bool(flags)

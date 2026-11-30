@@ -65,8 +65,8 @@ protected-resource metadata and confirm that its `resource` and
 On the shared host, use the repo's `wg` alias:
 
 ```bash
-wg invite <email> <slug>
-wg invite --csv invites.csv
+wg invite <email> <slug> [--funded]
+wg invite --csv invites.csv [--funded]
 wg invites
 wg revoke <slug>
 wg pending
@@ -216,6 +216,19 @@ reload. The address is stored only as a keyed hash; matching expires after
 `--expires-days` (default 30). `oauth-invites` lists them (slug, kind, expiry,
 status; never an address). `--email` puts the address in shell history; prefer
 the CSV, and delete it afterwards.
+
+**Funding is chosen when you invite (RFC-087).** Add `--funded` (or
+`wg invite <email> <slug> --funded`) to pay for the invitee's model use with
+the operator's declared keys from their first sign-in. With `--from-csv` it
+applies to every row. Without it the tenant is unfunded, as before. The choice
+is written to both the registry (`funded = true`) and the invite, and
+`oauth-invites` shows `funded=yes`. A sign-in claims a funded tenant only when
+its invite says it is funded. So do **not** hand-edit `funded = true` onto a
+tenant whose unfunded email invite is still unclaimed: the sign-in is refused.
+Either wait until it is claimed, or remove the flag and reload. To fund or
+unfund someone after they are in, edit the registry and run `wg reload`. Anyone
+who controls the invited address gets the funded workspace, so check the
+address before using `--funded`.
 
 When the person signs in, in Claude or in the browser, in either order, with a
 Google account whose WorkOS-verified address is that one, they are bound to
