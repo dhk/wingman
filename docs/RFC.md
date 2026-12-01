@@ -1685,7 +1685,7 @@ It checks operator_only_refusal before registry or workspace access, reads no
 prompts, credentials or responses, and cannot migrate or modify another tenant's
 DB. The same CLI --all-tenants gate applies. This grants no provisioning authority.
 
-## RFC-085: Open-weight whole-repository code review (pilot)
+## RFC-091: Open-weight whole-repository code review (pilot)
 
 **Decision (pilot, not durable).** `scripts/oss_review.py` reviews the repository, or a branch's changes, with an open-weight model over any OpenAI-compatible endpoint. The default is DeepSeek V4.1 Flash on Vercel AI Gateway. `.github/workflows/oss-review.yml` runs it on demand, or on PRs labelled `oss-review`. The design and setup are in [`OSS-REVIEW.md`](OSS-REVIEW.md).
 
