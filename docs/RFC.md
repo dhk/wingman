@@ -1699,7 +1699,7 @@ It checks operator_only_refusal before registry or workspace access, reads no
 prompts, credentials or responses, and cannot migrate or modify another tenant's
 DB. The same CLI --all-tenants gate applies. This grants no provisioning authority.
 
-## RFC-085: Relationships beyond people — companies, opportunities, initiatives and content (#647; extends RFC-037, RFC-073, RFC-076) — Durable decision
+## RFC-089: Relationships beyond people — companies, opportunities, initiatives and content (#647; extends RFC-037, RFC-073, RFC-076) — Durable decision
 
 **Decision.** A log entry and an objective can belong to any of five subject kinds: `person`, `company`, `opportunity`, `initiative` or `content`. A `SubjectRef` names one by kind and stable id. `relationship_log` and `relationship_objective` (MCP) and `wingman log` / `wingman objective` (CLI) take a subject kind, defaulting to `person`. A log entry can also link to further subjects (`links=['company:Sage', 'initiative:AI-leadership practice']`, CLI `--link`), and it then appears in each linked subject's timeline: one event, logged once, in every history it concerns. A new `subjects` tool and `wingman subjects` group add initiatives and content pieces, show any subject (its objective, its content links and its whole timeline) and aim a content piece at a person or company, readable from both sides.
 

@@ -1,4 +1,4 @@
-"""Relationships beyond people (RFC-085, #647): companies, opportunities,
+"""Relationships beyond people (RFC-089, #647): companies, opportunities,
 initiatives and content pieces, linked across timelines."""
 
 from datetime import UTC, datetime

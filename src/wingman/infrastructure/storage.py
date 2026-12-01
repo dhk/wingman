@@ -231,7 +231,7 @@ CREATE TABLE IF NOT EXISTS opportunity_journal (
 );
 CREATE INDEX IF NOT EXISTS idx_opportunity_journal_opportunity
     ON opportunity_journal (opportunity_id);
--- Subjects beyond people (RFC-085, #647). Initiatives and content pieces are
+-- Subjects beyond people (RFC-089, #647). Initiatives and content pieces are
 -- records of their own; companies (company_key), opportunities
 -- (opportunity_id) and people (person_id) are referenced, never copied.
 CREATE TABLE IF NOT EXISTS subjects (

@@ -1,4 +1,4 @@
-"""Relationships beyond people (RFC-085, #647): log, link, aim and set objectives
+"""Relationships beyond people (RFC-089, #647): log, link, aim and set objectives
 for companies, opportunities, initiatives and content pieces.
 
 Each kind keeps the store it already had. A person's log entry is still a

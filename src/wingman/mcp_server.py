@@ -1923,7 +1923,7 @@ def relationship_objective(
     """The relationship objective for one watched person (RFC-037): goal,
     thesis, next move — the user's own confirmed words.
 
-    Beyond people (RFC-085): subject_kind 'company', 'opportunity',
+    Beyond people (RFC-089): subject_kind 'company', 'opportunity',
     'initiative' or 'content' sets the same triple for that subject, with
     `person` as its name (see relationship_log for how each kind is named).
     The interview protocol below applies unchanged.
@@ -2026,7 +2026,7 @@ def relationship_log(
     way (#96, RFC-036). action is 'add' (log `note` for `person`) or
     'list' (show the person's interaction log, oldest first).
 
-    Beyond people (RFC-085): subject_kind is 'person' (default), 'company',
+    Beyond people (RFC-089): subject_kind is 'person' (default), 'company',
     'opportunity', 'initiative' or 'content', and `person` is then that
     subject's name (a company name; an opportunity's 8-character id from
     opportunities_list; an initiative or content piece added with the
@@ -2146,7 +2146,7 @@ def subjects(
     url: str = "",
     target: str = "",
 ) -> str:
-    """Initiatives, content pieces, and what they are aimed at (RFC-085, #647).
+    """Initiatives, content pieces, and what they are aimed at (RFC-089, #647).
 
     An initiative is a project the user runs (a practice, a class they are
     building); a content piece is something they write, teach or present.
