@@ -1,4 +1,4 @@
-"""Subjects of a relationship beyond people (RFC-085, #647).
+"""Subjects of a relationship beyond people (RFC-089, #647).
 
 RFC-037 gave each watched person a log and an objective. A search is also
 about organizations, specific roles, the user's own projects and the things

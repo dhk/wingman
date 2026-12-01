@@ -237,7 +237,7 @@ app.add_typer(corpus_app, name="corpus")
 opportunities_app = typer.Typer(help="Inspect assessed opportunities and record their stage.")
 app.add_typer(opportunities_app, name="opportunities")
 subjects_app = typer.Typer(
-    help="Initiatives and content pieces, and the timeline of any subject (RFC-085)."
+    help="Initiatives and content pieces, and the timeline of any subject (RFC-089)."
 )
 app.add_typer(subjects_app, name="subjects")
 people_app = typer.Typer(help="Watchlist of people and their public writing.")
@@ -6611,7 +6611,7 @@ def log_interaction_cmd(
     reviews. See 'wingman people log <person>' to list past entries.
 
     --kind logs against a company, opportunity, initiative or content piece
-    instead (RFC-085); --link puts the same entry in other subjects'
+    instead (RFC-089); --link puts the same entry in other subjects'
     timelines ('wingman subjects show' lists them).
     """
     configure_logging()
@@ -6701,7 +6701,7 @@ _OBJECTIVE_KIND_HELP = "What the name refers to: person, company, opportunity, i
 
 
 def _non_person_subject(kind: str, name: str, storage: Storage) -> SubjectRef | None:
-    """The SubjectRef for a non-person --kind, or None for a person (RFC-085)."""
+    """The SubjectRef for a non-person --kind, or None for a person (RFC-089)."""
     from wingman.application.subjects import parse_kind, resolve_subject
     from wingman.domain.subject import SubjectKind
 
