@@ -119,11 +119,9 @@ def _with_previous(storage: Storage, session: LoopSession) -> dict[str, Any]:
         )
         if previous:
             result["last_committed_action"] = previous.model_dump(mode="json")
-            if session.previous_completed:
-                queued = previous.details.get("queued_moves", [])
-                if isinstance(queued, list) and queued:
-                    result["unlocked_move"] = queued[0]
-                    result["locked_move_count"] = max(0, len(queued) - 1)
+    if session.phase == "queue_pick" and session.remaining_queue:
+        result["unlocked_move"] = session.remaining_queue[0]
+        result["locked_move_count"] = len(session.remaining_queue) - 1
     return result
 
 
@@ -298,6 +296,26 @@ def _capture(session: LoopSession, text: str, persona_authored: bool) -> Capture
     )
 
 
+def _confirmed_source(
+    history: list[Capture], card_ids: tuple[str, ...], kind: str, text: str
+) -> Capture:
+    """The confirmed capture of this session whose words a later record reuses."""
+    for card_id in card_ids:
+        for record in history:
+            # Menu selections carry choice_ids; they are never anyone's source words.
+            if (
+                record.card_id == card_id
+                and record.kind == kind
+                and record.text == text
+                and "choice_ids" not in record.details
+            ):
+                return record
+    raise ValueError(
+        "confirmed source record unavailable; skip this card, or answer the earlier card "
+        "again in a new session"
+    )
+
+
 def _preview(
     session: LoopSession,
     answer: str,
@@ -305,7 +323,7 @@ def _preview(
     persona_authored: bool,
     owner: str,
     rescue: bool = False,
-    step_source: Capture | None = None,
+    history: list[Capture] | None = None,
 ) -> tuple[LoopSession, list[Capture]]:
     next_session = session.model_copy(deep=True)
     card = session.definition.cards[session.index]
@@ -364,6 +382,19 @@ def _preview(
             else:
                 next_session.phase = "reentry_friction"
         else:
+            if card.options_from == "ladder.goals":
+                source = _confirmed_source(
+                    history or [], ("want", "ladder"), "answer", capture.text
+                )
+                capture.details.update(
+                    {
+                        "source_capture_id": source.capture_id,
+                        "selection_authorship": capture.authorship,
+                        "selection_classification": capture.classification,
+                    }
+                )
+                capture.authorship = source.authorship
+                capture.classification = source.classification
             if card.effect:
                 next_session.learning = choice
             if card.options_from == "playbook(stuck)":
@@ -379,10 +410,7 @@ def _preview(
             raise ValueError("due date must be YYYY-MM-DD; nothing saved") from None
         if owner not in {"user", "coach"} or (owner == "coach" and session.subject == "self"):
             raise ValueError("owner must be user, or coach in coaching mode")
-        if step_source is None:
-            raise ValueError(
-                "confirmed first-step record unavailable; skip this commitment and start again"
-            )
+        step_source = _confirmed_source(history or [], (card.id,), "answer", session.step)
         capture.kind, capture.text = "action", session.step
         capture.details.update(
             {
@@ -410,7 +438,15 @@ def _preview(
         if not answer.strip():
             raise ValueError("answer is empty; use skip or pause instead")
         capture.kind = "felt"
-        capture.details["scale"] = session.scale if session.scale is not None else 0
+        rating = _confirmed_source(history or [], (card.id,), "felt", str(session.scale))
+        capture.details.update(
+            {
+                "scale": int(rating.text),
+                "rating_capture_id": rating.capture_id,
+                "rating_authorship": rating.authorship,
+                "rating_classification": rating.classification,
+            }
+        )
         _advance(next_session)
     elif card.type in {"scale", "scale_then_free_text"}:
         if answer not in {"1", "2", "3", "4", "5"}:
@@ -531,21 +567,8 @@ def answer_loop(
         }
     if action not in {"answer", "rescue"}:
         raise ValueError("unknown action; use answer, confirm, skip, pause, route, show or rescue")
-    step_source = None
-    if session.phase == "due" and action == "answer":
-        # Read the already-confirmed step, including for sessions created by an
-        # older server. The deadline's author cannot relabel those earlier words.
-        step_source = next(
-            (
-                record
-                for record in reversed(storage.list_goals_plan(subject))
-                if record.session_id == session_id
-                and record.card_id == session.definition.cards[session.index].id
-                and record.kind == "answer"
-                and record.text == session.step
-            ),
-            None,
-        )
+    # Already-confirmed words of this session. A later answer's author cannot relabel them.
+    history = [r for r in storage.list_goals_plan(subject) if r.session_id == session_id]
     next_session, captures = _preview(
         session,
         answer,
@@ -553,7 +576,7 @@ def answer_loop(
         persona_authored,
         owner,
         rescue=action == "rescue",
-        step_source=step_source,
+        history=history,
     )
     if captures[0].kind == "action_status" and captures[0].text == "done":
         previous = _active_action(storage, subject, session.definition.id)

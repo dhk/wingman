@@ -106,13 +106,21 @@ def is_loop_operation(tool: str = "", command: str = "") -> bool:
     """Recognize live/imported loop calls, including quoted CLI executable names."""
     if tool.rsplit("__", 1)[-1] in {"loop_list", "loop_start", "loop_answer"}:
         return True
-    if re.search(r"(?:^|[/\s])wingman\s+loop\b", command):
+    # Any non-name character may precede the executable: ; & ( ` quotes, / or space.
+    if re.search(r"(?<![\w.-])(?:-m)?wingman(?:\.cli\.main)?\s+loop\b", command):
         return True
+    # Quoted words: tokenize with shell operators split off from their neighbours.
+    lexer = shlex.shlex(command.replace("`", " ; "), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
     try:
-        tokens = shlex.split(command)
+        tokens = list(lexer)
     except ValueError:
         return False
-    return any(Path(left).name == "wingman" and right == "loop" for left, right in pairwise(tokens))
+    return any(
+        Path(left).name in {"wingman", "wingman.cli.main"} and right == "loop"
+        for left, right in pairwise(tokens)
+    )
 
 
 def record_event(

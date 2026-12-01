@@ -60,7 +60,9 @@ def _tool_uses(content: Any) -> list[dict[str, Any]]:
 def _mentions_loop(line: str) -> bool:
     # Conservative: even discussion of the loop tool is enough to withhold
     # transcript content. We cannot reliably separate private interview turns.
-    if re.search(r"loop_(?:start|answer|list)", line):
+    # Matched on the raw line, so it also covers loop response metadata echoed
+    # by a wrapper script in a tool result, however deeply its JSON is escaped.
+    if re.search(r"loop_(?:start|answer|list|hash|version)|invalid_loops", line):
         return True
     try:
         obj = json.loads(line)

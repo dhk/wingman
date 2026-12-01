@@ -91,6 +91,14 @@ class LoopDefinition(LoopData):
                 raise ValueError("recall must name earlier cards")
             if any(e.route not in self.routes for e in card.exit):
                 raise ValueError("card route is not declared")
+            if card.options_from == "ladder.goals":
+                # The engine builds this menu from these two answers by id.
+                sources = {c.id for c in self.cards if c.type == "free_text" and c.id in seen}
+                if not {"want", "ladder"} <= sources or card.max_picks != 1:
+                    raise ValueError(
+                        "ladder.goals requires earlier free_text cards named want and "
+                        "ladder, and max_picks of 1"
+                    )
             seen.add(card.id)
         if set(self.routes) - {"reactions"}:
             raise ValueError("stage 1 supports only the existing reactions handoff")

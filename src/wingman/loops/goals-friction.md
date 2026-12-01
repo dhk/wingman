@@ -76,6 +76,7 @@ max_picks: 3
 explain: Choose one first step now. Other selected moves stay queued until you finish it.
 type: commit_action
 ask: What is the first step?
+recall: [pick, prescribe]
 queue_rest: true
 owner: user
 

@@ -42,7 +42,8 @@ wingman loop answer SESSION_ID --action pause
 Do not paste private confirmation tokens into issues or logs. They contain
 an encoded draft, not encrypted text. Wingman's loop telemetry withholds
 arguments and output, even when the existing usage journal is enabled.
-Transcript harvesting scans for loop activity before importing any events. If
+Transcript harvesting scans for loop activity before importing any events,
+including loop response metadata in tool results from wrapper scripts. If
 found, the **whole transcript** contributes event kinds, timestamps and source
 metadata only: no user/assistant text, tool inputs, shell commands or tokens.
 This conservative rule avoids guessing where an interview's private turns begin
@@ -63,7 +64,9 @@ The person chooses an optional friction category and confirms that
 interpretation. Goal/problem framing is also a separate confirmed decision.
 Both are stored as **inference**, never profile evidence. Stage 1 uses no
 model calls to classify an answer. The ladder stops at three levels and
-allows stopping sooner. Pick offers only the person's own confirmed words.
+allows stopping sooner. Pick offers only confirmed goal and ladder answers.
+The commit card recalls the picked goal and chosen moves, so an interrupted
+session resumes with them. A queued move is shown as the selected queued move.
 
 The broadened playbook covers starting, competing demands, an unclear next
 step, consistency, confidence, support, and time or energy. It is a small
@@ -78,6 +81,7 @@ and due date becomes a commitment; other moves are queued. On re-entry,
 check whether the last action happened. If not, ask what got in the way and
 store that answer as new friction. Finishing a step unlocks only the next
 queued move, which still needs its own first step and deadline confirmed.
+The unlocked move and locked count appear only while that choice is open.
 A newly confirmed commitment explicitly supersedes any unfinished one in
 the write preview; old records remain available in the local history.
 
@@ -90,7 +94,9 @@ Validation is an admission gate: only passing files enter the runnable
 catalogue. Preset `options` and `options_from` sources are allowed only on
 `type: options` cards;
 free-text, scale, felt and commitment cards cannot replace their required
-inputs with preset menus. `loop_list` returns `invalid_loops` separately, with filename and
+inputs with preset menus. A `ladder.goals` menu requires earlier free-text
+cards named `want` and `ladder`, and allows one pick.
+`loop_list` returns `invalid_loops` separately, with filename and
 field/syntax problems. One rejected file cannot block valid loops; starting
 that draft returns its own error without creating a session. Open sessions
 continue from their pinned definitions, even if a source becomes invalid.
@@ -156,6 +162,12 @@ details and shown in the write preview. Supplying a deadline or confirming a
 coach's suggestion does not make the suggestion the person's original words.
 `owner="coach"` is allowed only in coaching mode.
 No delegated access or writes to another person's workspace are introduced.
+
+The same rule covers other reused answers. A goal selection keeps the source
+answer's authorship and classification, with its capture id; who made the
+selection is recorded separately. The combined felt record carries the
+reason's authorship, plus the rating's capture id, authorship and
+classification in its details.
 
 `loop_answer(..., action="rescue", answer="What intervention was needed")`
 previews a coach's intervention note at the current card. Confirming it

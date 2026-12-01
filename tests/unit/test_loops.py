@@ -496,3 +496,89 @@ def test_non_options_cards_cannot_accept_preset_sources(card_type: str, option_f
     raw = raw.replace("type: commit_action", f"type: {card_type}\nanchoring: none\n{option_field}")
     with pytest.raises(ValueError):
         parse_loop(raw, "goals-friction.md")
+
+
+def test_queue_availability_is_not_advertised_after_queue_selection(ws: Config) -> None:
+    sid = start(ws)["session_id"]
+    to_commit(ws, sid, "getting_started")
+    for text, choices in [("", ["0", "1"]), ("Open the draft", []), ("2026-12-01", [])]:
+        save(ws, sid, text, choices=choices)
+    save(ws, sid, "4")
+    save(ws, sid, "The step is small")
+    rid = start(ws)["session_id"]
+    assert save(ws, rid, "done")["unlocked_move"] == "Remove one setup barrier"
+    result = save(ws, rid, "new")
+    assert "unlocked_move" not in result
+    assert "locked_move_count" not in result
+    to_commit(ws, rid)
+    save(ws, rid, "own_step")
+    save(ws, rid, "An unrelated step")
+    result = save(ws, rid, "2026-12-20")
+    assert "unlocked_move" not in result
+    assert "locked_move_count" not in result
+
+
+def persona_save(ws: Config, sid: str, text: str, by_person: bool) -> dict:
+    preview = call(ws, sid, "persona-a", answer=text, persona_authored=by_person)
+    return call(ws, sid, "persona-a", action="confirm", confirmation=preview["confirmation"])
+
+
+@pytest.mark.parametrize("source_by_person", [False, True])
+def test_goal_and_felt_keep_source_provenance(ws: Config, source_by_person: bool) -> None:
+    sid = start(ws, "persona-a")["session_id"]
+    for text in ["Care", "Hard", "Stuck", "none", "1"]:
+        persona_save(ws, sid, text, True)
+    want = persona_save(ws, sid, "The goal", source_by_person)["saved"][0]
+    for text in ["goal", "A reason", "stop"]:
+        persona_save(ws, sid, text, not source_by_person)
+
+    pick = persona_save(ws, sid, "0", not source_by_person)["saved"][0]
+    assert pick["authorship"] == want["authorship"]
+    assert pick["classification"] == want["classification"]
+    assert pick["details"]["source_capture_id"] == want["capture_id"]
+    assert pick["details"]["selection_authorship"] == (
+        "coach_inference" if source_by_person else "person"
+    )
+    assert pick["details"]["selection_classification"] == (
+        "inference" if source_by_person else "own_words"
+    )
+
+    for text in ["own_step", "A step", "2026-12-10"]:
+        persona_save(ws, sid, text, True)
+    rating = persona_save(ws, sid, "3", source_by_person)["saved"][0]
+    felt = persona_save(ws, sid, "A reason for it", not source_by_person)["saved"][0]
+    # The record's own text is the reason; the copied rating keeps its own source.
+    assert felt["authorship"] == ("coach_inference" if source_by_person else "person")
+    assert felt["details"]["rating_capture_id"] == rating["capture_id"]
+    assert felt["details"]["rating_authorship"] == rating["authorship"]
+    assert felt["details"]["rating_classification"] == rating["classification"]
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("## card: want", "## card: intent"),
+        ("## card: ladder", "## card: reasons"),
+        ("options_from: ladder.goals", "options_from: ladder.goals\nmax_picks: 2"),
+    ],
+)
+def test_goal_pick_dependencies_are_checked_at_admission(old: str, new: str) -> None:
+    raw = (BUNDLED / "goals-friction.md").read_text().replace(old, new)
+    with pytest.raises(ValueError, match=r"ladder\.goals"):
+        parse_loop(raw, "goals-friction.md")
+
+
+@pytest.mark.parametrize("moves", [["own_step"], ["0", "1"]])
+def test_resumed_commit_card_recalls_goal_and_moves(ws: Config, moves: list[str]) -> None:
+    sid = start(ws)["session_id"]
+    to_commit(ws, sid, "getting_started")
+    save(ws, sid, choices=moves)
+    card = start(ws)["card"]
+    assert card["id"] == "commit"
+    assert card["recall"]["pick"] == ["Finish a small project"]
+    expected = (
+        "Choose my own first step"
+        if moves == ["own_step"]
+        else "Make the task small enough to start\nRemove one setup barrier"
+    )
+    assert card["recall"]["prescribe"] == [expected]
