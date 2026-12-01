@@ -9,6 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 
@@ -47,6 +48,18 @@ def read_host(path: Path) -> str:
                 "Cannot read shared host configuration (needs sudo); nothing changed."
             )
         return result.stdout
+
+
+def funding_notice(registry: Path, slug: str) -> str:
+    """What admitting someone to `slug` means for the operator's keys (RFC-087)."""
+    try:
+        entries = tomllib.loads(read_host(registry)).get("tenant", [])
+        funded = any(row.get("slug") == slug and row.get("funded") is True for row in entries)
+    except (OperatorError, OSError, ValueError, AttributeError, TypeError):
+        return f"Funding: UNKNOWN (could not read the tenant list). Check {slug} before proceeding."
+    if funded:
+        return f"Funding: {slug} is FUNDED. This person's model use will be billed to your keys."
+    return f"Funding: {slug} is not funded."
 
 
 def settings() -> tuple[str, Path, Path, Path, Path]:
@@ -92,11 +105,19 @@ def main() -> int:
     )
     parser.add_argument("arguments", nargs="*")
     parser.add_argument("--csv", type=Path)
-    args = parser.parse_args()
+    parser.add_argument(
+        "--funded",
+        action="store_true",
+        help="invite: pay for the invitee's model use with the operator's keys",
+    )
+    # Intermixed, so '--funded' may come before, between or after the arguments.
+    args = parser.parse_intermixed_args()
     if args.command == "invite" and not (
         (args.csv and not args.arguments) or (not args.csv and len(args.arguments) == 2)
     ):
         parser.error("invite needs <email> <slug> or --csv <file>")
+    if args.funded and args.command != "invite":
+        parser.error("--funded applies only to invite")
     expected = {"invites": 0, "pending": 0, "revoke": 1, "approve": 2, "bind": 2}
     if args.command in expected and len(args.arguments) != expected[args.command]:
         parser.error(f"{args.command}: expected {expected[args.command]} arguments")
@@ -133,6 +154,7 @@ def main() -> int:
                     "tenant",
                     "oauth-invite",
                     *operation,
+                    *(["--funded"] if args.funded else []),
                     *common,
                     "--registry",
                     str(registry),
@@ -171,6 +193,7 @@ def main() -> int:
             print(
                 f"{args.command} reference {reference} (subject …{subject[-4:]}) to workspace {slug}; all trusted issuers."
             )
+            print(funding_notice(registry, slug))
             try:
                 answer = input("Proceed? [y/N] ")
             except EOFError:

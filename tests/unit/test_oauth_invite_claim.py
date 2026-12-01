@@ -633,3 +633,208 @@ def test_an_email_invite_can_still_be_approved_by_hand(world: _World) -> None:
     assert [tenant.slug for tenant in load_registry(world.registry)] == ["pat"]
     assert not (data_dir / INVITE_MARKER).exists()
     assert world.store.invites() == []
+
+
+# --- funding chosen on the invite (RFC-087) ----------------------------------
+
+
+def _invite_funded(world: _World) -> None:
+    prepare_email_invites(
+        identity_path=world.identity_path,
+        registry_path=world.registry,
+        data_root=world.data_root,
+        rows=[(EMAIL, "pat")],
+        existing_slugs=set(),
+        service_user=SERVICE_USER,
+        funded=True,
+    )
+    world.index.replace_with(TenantIndex(load_registry(world.registry)))
+
+
+def _grant(world: _World, line: str) -> None:
+    """A hand edit of the one registry entry, then the operator's reload."""
+    world.registry.write_text(world.registry.read_text() + line + "\n")
+    world.index.replace_with(TenantIndex(load_registry(world.registry)))
+
+
+def test_a_funded_invite_is_claimed_and_stays_funded(world: _World) -> None:
+    _invite_funded(world)
+
+    [invite] = world.store.invites()
+    assert invite.funded
+    assert world.claimer().claim(BROWSER_ISSUER, SUB, EMAIL) == "pat"
+    [tenant] = load_registry(world.registry)
+    assert tenant.funded and not tenant.privileged and not tenant.super_user
+
+
+def test_funding_the_invite_never_chose_still_blocks_the_claim(world: _World) -> None:
+    world.invite()
+    _grant(world, "funded = true")
+
+    assert world.claimer().claim(BROWSER_ISSUER, SUB, EMAIL) is None
+    assert world.on_disk() == {}
+    assert [invite.slug for invite in world.store.invites()] == ["pat"]
+
+
+@pytest.mark.parametrize("line", ["privileged = true", "super_user = true"])
+def test_a_funded_invite_never_claims_an_administrative_tenant(world: _World, line: str) -> None:
+    _invite_funded(world)
+    _grant(world, line)
+
+    assert world.claimer().claim(BROWSER_ISSUER, SUB, EMAIL) is None
+    assert world.on_disk() == {}
+
+
+def test_forging_the_invite_record_grants_no_funding(world: _World) -> None:
+    world.invite()
+    path = onboarding_path_for(world.identity_path)
+    state = json.loads(path.read_text())
+    state["invites"][0]["funded"] = True
+    path.write_text(json.dumps(state))
+
+    assert world.claimer().claim(BROWSER_ISSUER, SUB, EMAIL) == "pat"
+    [tenant] = load_registry(world.registry)
+    assert not tenant.funded
+
+
+@pytest.mark.parametrize("through_helper", [False, True])
+def test_a_funded_invite_approved_by_hand_leaves_the_registry_alone(
+    world: _World, through_helper: bool
+) -> None:
+    from wingman.infrastructure.oauth_onboarding import approve_pending_tenant
+
+    _invite_funded(world)
+    world.store.record_pending(MCP_ISSUER, SUB)
+    before = world.registry.read_text()
+
+    def helper_must_not_run(*_args: object) -> None:
+        raise AssertionError("the helper refuses funded entries")
+
+    approve_pending_tenant(
+        identity_path=world.identity_path,
+        registry_path=world.registry,
+        data_root=world.data_root,
+        slug="pat",
+        issuer=MCP_ISSUER,
+        subject=SUB,
+        service_user=SERVICE_USER,
+        trusted_issuers=(MCP_ISSUER, BROWSER_ISSUER),
+        register=helper_must_not_run if through_helper else None,
+    )
+
+    assert world.registry.read_text() == before
+    assert world.on_disk() == {(MCP_ISSUER, SUB): "pat", (BROWSER_ISSUER, SUB): "pat"}
+
+
+@pytest.mark.parametrize("flags", [[], ["--funded"]])
+def test_the_cli_funds_only_when_asked(world: _World, flags: list[str]) -> None:
+    from typer.testing import CliRunner
+
+    from wingman.cli.main import app
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "tenant",
+            "oauth-invite",
+            "--email",
+            EMAIL,
+            "--slug",
+            "pat",
+            "--identities",
+            str(world.identity_path),
+            "--registry",
+            str(world.registry),
+            "--data-root",
+            str(world.data_root),
+            "--service-user",
+            SERVICE_USER,
+            *flags,
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    [tenant] = load_registry(world.registry)
+    assert tenant.funded is bool(flags)
+    assert world.store.invites()[0].funded is bool(flags)
+
+
+def test_the_cli_refuses_to_fund_a_slug_only_invite(world: _World) -> None:
+    from typer.testing import CliRunner
+
+    from wingman.cli.main import app
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "tenant",
+            "oauth-invite",
+            "pat",
+            "--funded",
+            "--identities",
+            str(world.identity_path),
+            "--registry",
+            str(world.registry),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert world.store.invites() == []
+
+
+@pytest.mark.parametrize("funded", [True, False])
+def test_cli_revoke_mentions_funding_only_for_a_funded_invite(world: _World, funded: bool) -> None:
+    from typer.testing import CliRunner
+
+    from wingman.cli.main import app
+
+    _invite_funded(world) if funded else world.invite()
+
+    result = CliRunner().invoke(
+        app, ["tenant", "oauth-invite-revoke", "pat", "--identities", str(world.identity_path)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert ("keeps funded = true" in result.output) is funded
+
+
+def test_cli_approve_still_reports_success_if_the_registry_cannot_be_reread(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from wingman.cli import main
+
+    def approved_then_registry_breaks(**_kwargs: object) -> Path:
+        world.registry.write_text("not [ toml")
+        return world.data_root / "pat"
+
+    monkeypatch.setattr(
+        "wingman.infrastructure.oauth_onboarding.approve_pending_tenant",
+        approved_then_registry_breaks,
+    )
+    monkeypatch.setattr(main, "_issuers_for_binding_or_exit", lambda *_: (MCP_ISSUER,))
+    monkeypatch.setattr("wingman.infrastructure.tenant_process.signal_reload", lambda *_args: None)
+
+    result = CliRunner().invoke(
+        main.app,
+        [
+            "tenant",
+            "oauth-approve",
+            "pat",
+            "--issuer",
+            MCP_ISSUER,
+            "--subject",
+            SUB,
+            "--identities",
+            str(world.identity_path),
+            "--registry",
+            str(world.registry),
+            "--data-root",
+            str(world.data_root),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Approved 'pat'" in result.output and "funded=unknown" in result.output
+    assert "Bound under" in result.output
