@@ -10,6 +10,28 @@ committed static file rather than a live git read.
 from __future__ import annotations
 
 CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
+    ("2026-11-30", 662, "feat(oauth): choose funding when making an email invite (RFC-087)"),
+    (
+        "2026-11-29",
+        657,
+        "refactor(oauth): move the tenant-free token checks into oauth_resource.py",
+    ),
+    (
+        "2026-11-26",
+        660,
+        "feat: approve a new user from chat via opt-in root helper (#658, stacked on #659)",
+    ),
+    (
+        "2026-11-26",
+        659,
+        "feat: super-user tenant_admin tool to manage invites from an MCP session (#658)",
+    ),
+    ("2026-10-18", 630, "fix: wg status reports the configured shared service"),
+    (
+        "2026-10-18",
+        640,
+        "Replace real tenant names with neutral placeholders in docs, comments and tests",
+    ),
     ("2026-10-18", 633, "Retire migrated tenant capability URLs without disabling OAuth"),
     ("2026-10-18", 632, "Keep overnight digests discoverable with custom output"),
     ("2026-10-18", 634, "feat: add wg OAuth onboarding shortcuts"),
@@ -921,7 +943,7 @@ CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
 # runtime against the running build's own hatch-vcs-embedded commit hash
 # (wingman.domain.changelog.staleness_note) so the tool can say when its
 # own data is known to be behind, instead of reporting a confident zero.
-GENERATED_FROM_COMMIT = "1fc1985a106f6904cd11342fe9e11358dd0ebecb"
+GENERATED_FROM_COMMIT = "7a76cc6e0423498acdd113e976a40302cd7ccd85"
 
 # Commits past the most recent tag at that same sha (#202, #228 review).
 # The sha above is an IDENTITY — what the self-consistency test
@@ -931,4 +953,4 @@ GENERATED_FROM_COMMIT = "1fc1985a106f6904cd11342fe9e11358dd0ebecb"
 # This distance survives being committed and is the same number a
 # version's '.devN' carries, so staleness_note can subtract the two and
 # say how many merges are missing. -1 means 'cannot verify'.
-GENERATED_FROM_DISTANCE = 133
+GENERATED_FROM_DISTANCE = 139
