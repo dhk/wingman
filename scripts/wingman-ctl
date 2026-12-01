@@ -643,7 +643,7 @@ case "${1:-}" in
   tenant)      shift; cmd_tenant "$@" ;;
   *)
     say "usage: $0 status|hosts|keys|reload|start|stop|stop-all [-y]|upgrade|cycle|upgrade-all|redeploy-shared|tenant ..."
-    say "  invite <email> <slug> | invite --csv <file> | invites | revoke <slug>"
+    say "  invite <email> <slug> [--funded] | invite --csv <file> [--funded] | invites | revoke <slug>"
     say "  pending | approve <REF> <slug> | bind <REF> <slug> (confirm, default No)"
     say "  status       shared service if configured, plus personal and client-owned servers"
     say "  hosts        every wingman instance on this box: version, uptime, build drift,"
