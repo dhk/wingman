@@ -243,7 +243,7 @@ class EmailInviteClaimer:
                     verified_email,
                     subject=subject,
                     issuers=self._issuers,
-                    ready=lambda slug: slug == bound,
+                    ready=lambda slug, _funded: slug == bound,
                     commit=lambda _slug: None,
                     now=self._now(),
                 )
@@ -258,13 +258,17 @@ class EmailInviteClaimer:
                     return None
             taken = current.slugs()
 
-            def ready(slug: str) -> bool:
+            def ready(slug: str, funded_by_invite: bool) -> bool:
                 tenant = self._index.by_slug(slug)
                 return (
                     tenant is not None
                     and slug not in taken
                     and not tenant.privileged
-                    and not tenant.funded
+                    and not tenant.super_user
+                    # The root-owned registry alone decides who spends the
+                    # operator's keys. A funded tenant is claimable only when
+                    # the operator chose that on this invite (RFC-087).
+                    and (funded_by_invite or not tenant.funded)
                     and (tenant.data_dir / INVITE_MARKER).is_file()
                 )
 

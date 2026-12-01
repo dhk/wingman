@@ -10,7 +10,8 @@ The launch is additive for existing tenants and OAuth-only for new invitees:
 - existing capability tenants keep working during the migration window;
 - an existing tenant may also receive an OAuth identity binding to the same
   workspace;
-- a new invitee receives an isolated, unprivileged, unfunded workspace and no
+- a new invitee receives an isolated, unprivileged workspace (unfunded unless
+  the operator chose `--funded` on their email invite) and no
   `mcp-http-token` file or permanent `/mcp/{token}` URL;
 - login never grants a tenant by itself. An invite or explicit operator
   approval is the trust decision.
@@ -65,8 +66,8 @@ protected-resource metadata and confirm that its `resource` and
 On the shared host, use the repo's `wg` alias:
 
 ```bash
-wg invite <email> <slug>
-wg invite --csv invites.csv
+wg invite <email> <slug> [--funded]
+wg invite --csv invites.csv [--funded]
 wg invites
 wg revoke <slug>
 wg pending
@@ -210,12 +211,25 @@ sudo /home/wingman-shared/.local/bin/wingman tenant oauth-invite \
 Or many at once with `--from-csv invites.csv` instead of `--email/--slug`
 (header `email,slug`; every row is checked before any is saved, and errors
 name lines, not addresses). It needs sudo because it adds the empty,
-unprivileged, unfunded tenant to the root-owned registry now; nobody can reach
+unprivileged tenant (unfunded unless `--funded`) to the root-owned registry now; nobody can reach
 it until a sign-in claims it. The command signals the running service to
 reload. The address is stored only as a keyed hash; matching expires after
 `--expires-days` (default 30). `oauth-invites` lists them (slug, kind, expiry,
 status; never an address). `--email` puts the address in shell history; prefer
 the CSV, and delete it afterwards.
+
+**Funding is chosen when you invite (RFC-087).** Add `--funded` (or
+`wg invite <email> <slug> --funded`) to pay for the invitee's model use with
+the operator's declared keys from their first sign-in. With `--from-csv` it
+applies to every row. Without it the tenant is unfunded, as before. The choice
+is written to both the registry (`funded = true`) and the invite, and
+`oauth-invites` shows `funded=yes`. A sign-in claims a funded tenant only when
+its invite says it is funded. So do **not** hand-edit `funded = true` onto a
+tenant whose unfunded email invite is still unclaimed: the sign-in is refused.
+Either wait until it is claimed, or remove the flag and reload. To fund or
+unfund someone after they are in, edit the registry and run `wg reload`. Anyone
+who controls the invited address gets the funded workspace, so check the
+address before using `--funded`.
 
 When the person signs in, in Claude or in the browser, in either order, with a
 Google account whose WorkOS-verified address is that one, they are bound to
@@ -295,6 +309,39 @@ Also confirm that the registry entry is unprivileged and unfunded unless the
 operator separately approved those grants. Absence of a model key is expected:
 model-free tools work, and model-backed tools must refuse until BYOK setup or an
 explicit per-tenant funding decision succeeds.
+
+### Approving from chat (opt-in, #658, RFC-086)
+
+A super user (`super_user = true` on their own registry entry; see
+[SERVER.md](SERVER.md)) can reserve an invite and approve the sign-in from the
+`tenant_admin` tool instead of a shell. Creating the tenant writes the
+root-owned registry, so this needs one small root-owned helper that you install
+on purpose. Without it, `tenant_admin approve` still works: it prints the exact
+`oauth-approve` command above for you to run.
+
+```bash
+# From a checkout the service account cannot write (the copy is what root runs):
+sudo scripts/wingman-install-register-helper.sh \
+  --service-user wingman-shared \
+  --data-root /home/wingman-shared/tenants --dry-run    # shows exactly what it will write
+sudo scripts/wingman-install-register-helper.sh \
+  --service-user wingman-shared --data-root /home/wingman-shared/tenants
+```
+
+It installs `/usr/local/libexec/wingman/register-tenant` (root:root), its
+config `/etc/wingman/register-helper.conf`, and **one** sudoers rule,
+`wingman-shared ALL=(root) NOPASSWD: /usr/local/libexec/wingman/register-tenant`,
+checked with `visudo` before it takes effect. The helper takes a slug and
+nothing else. It adds a tenant with no `privileged`, `funded` or `super_user`,
+only for a workspace directory the service account already created, and
+refuses links, bad slugs and anything already registered differently. Then, in
+chat: `tenant_admin` `list`, `reserve` (confirm), `approve` with the person's
+reference (preview, then confirm), and ask them to reconnect.
+
+Roll back by deleting `/etc/sudoers.d/wingman-register-tenant`; the helper is
+then unreachable and `approve` falls back to printing the command. The helper
+cannot grant `super_user`, `privileged` or `funded`; those stay hand edits of
+the registry, followed by `wg reload`.
 
 ## 5. One-person launch canary
 

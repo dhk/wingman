@@ -5060,6 +5060,12 @@ def tenant_oauth_invite_cmd(
     expires_days: int = typer.Option(
         30, "--expires-days", min=1, help="Days an email invite can be matched."
     ),
+    funded: bool = typer.Option(
+        False,
+        "--funded",
+        help="Email invites: pay for the invitee's model use with the operator's keys "
+        "(every row with --from-csv). Off unless given.",
+    ),
     identities: Path = typer.Option(
         ..., "--identities", help="OAuth identity-map TOML used by wingman-mcp."
     ),
@@ -5110,6 +5116,12 @@ def tenant_oauth_invite_cmd(
     if (email is not None or from_csv is not None) and data_root is None:
         fail("Email invites prepare the tenant now: give --data-root (and run with sudo).")
 
+    if funded and email is None and from_csv is None:
+        fail(
+            "--funded needs --email or --from-csv: a slug-only invite creates no tenant "
+            "to fund. Nothing was reserved."
+        )
+
     tenants, registry_path = _load_registry_or_exit(registry)
     existing = {tenant.slug for tenant in tenants}
     store = OAuthOnboardingStore(onboarding_path_for(identities.expanduser()))
@@ -5148,6 +5160,7 @@ def tenant_oauth_invite_cmd(
             service_user=service_user,
             expires_days=expires_days,
             first_line=first_line,
+            funded=funded,
         )
     except OAuthOnboardingError as exc:
         fail(f"{where}{exc}. No invite was left reserved for a tenant that was not prepared.")
@@ -5156,7 +5169,8 @@ def tenant_oauth_invite_cmd(
     typer.echo(
         f"Reserved {len(rows)} {noun}: {slugs}. Addresses are stored only as keyed hashes; "
         f"matching expires in {expires_days} days. Each empty workspace is prepared "
-        "(privileged=false; funded=false) and unreachable until that person signs in with "
+        f"(privileged=false; funded={'true' if funded else 'false'}) and unreachable until "
+        "that person signs in with "
         "the same WorkOS-verified address, on either surface, which lets them in with no "
         "further step."
     )
@@ -5230,7 +5244,7 @@ def tenant_oauth_invites_cmd(
         expires = day(invite.expires_at) if invite.expires_at is not None else "-"
         typer.echo(
             f"  {invite.slug}  kind={kind} created={day(invite.created_at)} "
-            f"expires={expires} status={invite.status()}"
+            f"expires={expires} status={invite.status()}" + (" funded=yes" if invite.funded else "")
         )
 
 
@@ -5249,10 +5263,10 @@ def tenant_oauth_invite_revoke_cmd(
         onboarding_path_for,
     )
 
+    store = OAuthOnboardingStore(onboarding_path_for(identities.expanduser()))
     try:
-        removed = OAuthOnboardingStore(onboarding_path_for(identities.expanduser())).revoke_invite(
-            slug
-        )
+        funded = any(item.slug == slug and item.funded for item in store.invites())
+        removed = store.revoke_invite(slug)
     except OAuthOnboardingError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -5263,6 +5277,11 @@ def tenant_oauth_invite_revoke_cmd(
         f"Revoked invite {slug!r}; any email hash was deleted. If it was an email invite, its "
         "prepared workspace stays registered but unbound (no one can reach it); remove its "
         "registry entry and directory by hand if you do not want to reuse the slug."
+        + (
+            " This invite was funded: its registry entry keeps funded = true until you remove it."
+            if funded
+            else ""
+        )
     )
 
 
@@ -5353,7 +5372,11 @@ def tenant_oauth_approve_cmd(
         approve_pending_tenant,
     )
     from wingman.infrastructure.tenant_process import TenantProcessSignalError, signal_reload
-    from wingman.infrastructure.tenants import tenant_registry_path
+    from wingman.infrastructure.tenants import (
+        TenantRegistryError,
+        load_registry,
+        tenant_registry_path,
+    )
 
     registry_path = (registry or tenant_registry_path()).expanduser()
     issuers = _issuers_for_binding_or_exit(issuer, oauth_config, oauth_web_config)
@@ -5380,7 +5403,16 @@ def tenant_oauth_approve_cmd(
             err=True,
         )
         raise typer.Exit(code=1) from exc
-    typer.echo(f"Approved {slug!r}: isolated workspace {data_dir}; privileged=false; funded=false.")
+    # Normally false; true only for a tenant a funded email invite prepared.
+    # The approval is already saved, so a failed read must not hide that.
+    try:
+        funded = any(t.slug == slug and t.funded for t in load_registry(registry_path))
+        funding = "true" if funded else "false"
+    except TenantRegistryError as exc:
+        funding = f"unknown (the tenant registry could not be read back: {exc})"
+    typer.echo(
+        f"Approved {slug!r}: isolated workspace {data_dir}; privileged=false; funded={funding}."
+    )
     typer.echo("Bound under: " + ", ".join(issuers))
     if signaled_pid is not None:
         typer.echo(

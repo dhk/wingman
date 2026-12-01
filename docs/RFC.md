@@ -1685,7 +1685,51 @@ It checks operator_only_refusal before registry or workspace access, reads no
 prompts, credentials or responses, and cannot migrate or modify another tenant's
 DB. The same CLI --all-tenants gate applies. This grants no provisioning authority.
 
-## RFC-085: Data-driven interview cards with confirmed local captures (#652) — Durable decision
+## RFC-085: Super user — tenant administration from an MCP session, and not one byte of the registry (#658) — Durable decision
+
+**Decision.** `[[tenant]]` entries take an optional `super_user = true`, absent meaning false, parsed and carried exactly as `privileged` and `funded` are (RFC-068, RFC-080) and refused in `[defaults]` and at the top level for the same reason. `Config.super_user` is `False` at the class level; the solo paths in `load_config()` name themselves `True`. One helper, `privilege.super_user_refusal(config, tool)`, is the whole check, and one new MCP tool, `tenant_admin`, is its only consumer. The tool lists reserved invites and waiting sign-ins (as short references, never subjects), reserves and revokes invite slugs behind a preview-then-`confirmed` gate, and for `approve` returns the exact `sudo wingman tenant oauth-approve` command, shell-quoted. It never runs it and never writes the tenant registry.
+
+**Why a grant of its own.** RFC-068's "revisit if" named this: a second kind of privilege, something an operator may do that a coach may not. Deciding who gets a workspace on this box is that thing, and it is a larger power than coaching or carving a profile. Folding it into `privileged` would make every future coach or operator tenant able to admit people, which nobody decided.
+
+**Why the registry stays unwritten.** `/etc/wingman/tenants.toml` is `750 root:wingman`: the shared process reads it and cannot write it (RFC-047), and RFC-068 deliberately left that half open. Making it group-writable would let any bug or prompt injection reaching the shared process edit every tenant's `privileged`, `funded` and now `super_user` flags, which is exactly the file-permission boundary those flags rely on. So this slice does what the service account can already do (the onboarding state is its own, mode 0600) and hands the one root-only step back as a command. A test asserts the module never imports the registry writers.
+
+**Why print a command rather than run one.** A pending sign-in's issuer and subject come from a token anybody on the internet can cause to be recorded, so they are data, not instructions. They are `shlex`-quoted, the slug is validated before it can appear, and the reference is checked against the live queue. A test feeds a hostile subject and asserts it survives as one argument.
+
+**Alternatives.** *Group-writable registry* (rejected, above). *A root helper the tool calls* (deferred, not rejected: it would make approval fully in-chat while the registry stays root-owned, but it adds a privileged component and wants its own RFC). *Reuse `privileged`* (rejected, above). *A `[defaults]` list of super users* (rejected: the two-sources-of-identity failure RFC-068 already rejected). *Make `tenant_url` gate on `super_user` too* (out of scope: it reads credentials and is gated today on a different, existing basis; changing it is its own decision).
+
+**Revisit if.** The root helper is built, which makes `approve` executable and moves the confirmation gate there. A second person needs the grant, at which point who may hold it is the question, not how it is stored. Email-bound invites are wanted from chat: they prepare a tenant now and so need the registry write this RFC withholds.
+
+**RFC-085 addendum (RFC-086; Durable decision).** The "root helper" deferred above is built, as an opt-in. `approve` now admits the person from chat when the helper is installed and falls back to the printed command when it is not.
+
+## RFC-086: The registration helper — approve from chat without making the registry writable (#658) — Durable decision
+
+**Decision.** `scripts/wingman-register-tenant.py` is installed `root:root` at `/usr/local/libexec/wingman/register-tenant` by `scripts/wingman-install-register-helper.sh`, reached through exactly one sudoers rule for the shared service's account (`NOPASSWD`, that one path, validated with `visudo` before it is enabled). It takes one argument, a slug, and does one thing: append `[[tenant]] slug`/`data_dir` to the registry with no flags. Everything else in an approval (the invite, the identity binding, the workspace) is the existing `approve_pending_tenant`, run by the service account itself, with its registration step injected (`register=`) so the CLI's root path is unchanged. `tenant_admin approve` previews, then runs it on `confirmed=true`, then asks the running service to reload.
+
+**Why it is standalone.** The runbook has the operator run `sudo /home/wingman-shared/.local/bin/wingman ...`, which is root executing the service account's own install. That is fine when an operator types it. It is fatal if the account can *trigger* it: the account can edit that install, so a helper that imported it would be a path to root for anything that compromised the shared process. So the helper is standard library only, imports nothing from `wingman` (a test parses its imports), and is copied into a root-owned directory chain at install time. This is the central decision; the rest follows from it.
+
+**What a caller who bypasses every check above it can obtain.** Only an empty, isolated, unfunded, unprivileged tenant, and only for a workspace directory that already exists as a plain directory (no links anywhere in the path) owned by the service account, with a `wingman.db` in it, under a data root that comes from a root-owned config rather than from the caller. The helper never writes `privileged`, `funded`, `super_user` or `capability_url_retired`, refuses a slug that already exists with other settings (including an entry carrying any of those flags), and refuses its own config if anyone but root could have written it. Tests mutate each of those checks and fail.
+
+**What it does not defend against, stated plainly.** The gate on *who may ask* (`super_user`) and the checks that a sign-in is pending and an invite reserved live in the service account's process, so an attacker who controls that process can skip them and register slugs of their own choosing. They gain tenants that cannot spend money, see anyone else's data, or administer anything. They already hold every tenant's data in that process (RFC-048), so no existing boundary moves. Making that residual impossible would need a second factor the helper can check itself; that is the revisit item.
+
+**Why a sudoers rule rather than a daemon or systemd path unit.** A rule is one line an operator can read, `visudo` can check, and `rm` can remove, and the helper runs for the length of one call and holds nothing. A spooled request file or a socket would need its own authentication of the requester, which is the thing the rule already provides. **Alternatives.** *Group-writable registry* (rejected in RFC-085). *Wildcard sudoers arguments such as `oauth-approve *`* (rejected: globbed arguments can smuggle options, and the target is code the account can edit). *Run `wingman tenant oauth-approve` through sudo* (rejected, above). *Move the registry out of `/etc`* (rejected: it is root-owned so that the flags in it mean something). *Make the helper mandatory* (rejected: hosts that do not want a privileged component keep the printed command).
+
+**Revisit if.** A host needs the helper to check something the service account cannot forge, for example a one-time confirmation the super user answers outside chat. Email-bound invites from chat are wanted: they prepare a tenant at invite time and so need the same registration step, which now exists. The registry gains a second flag that approvals should be able to set, which would be a new decision, not a parameter.
+
+## RFC-087: Funding is chosen when an email invite is made — Durable decision
+
+**Decision.** `tenant oauth-invite --email/--from-csv` takes `--funded`, off by default. When given, the root-run invite registers the prepared tenant with `funded = true` and records `funded: true` on the invite. A verified sign-in claims a funded tenant only if its invite carries that record. This amends the RFC-081 amendment's rule that a sign-in only binds to a tenant that is not funded. Privileged and super-user tenants are still never claimable. Approving a funded email invite by hand (the wrong-address fallback) keeps the funding and writes nothing to the registry.
+
+**Why.** Funding only after the first sign-in meant the operator had to watch for it, edit the registry and reload, while a new person's model-backed tools refused. The operator already decides who is invited, and can decide who pays at the same moment.
+
+**What still holds.** The root-owned registry alone decides who spends the operator's keys. The invite record is service-writable, and forging it grants no funding; it only lets a claim accept a tenant root has already funded, which must also be unbound and carry the invite marker. The registration helper (RFC-086) is unchanged and still writes no flags.
+
+**Cost.** Admission by email has no operator step at sign-in, so whoever controls the invited address gets operator-funded inference. An unclaimed funded invite that expires or is revoked leaves `funded = true` on its registry entry, unreachable until someone is bound to it. The operator removes it by hand.
+
+**Not decided here.** Choosing funding from `tenant_admin`. It would need the helper to write `funded`, which would let anything that compromised the shared process register funded tenants. That needs its own decision.
+
+**Alternatives.** *Drop the funded check from the claim* (rejected: a hand edit or a wrong slug would hand funding to a claim nobody chose it for). *Trust the invite record and set the flag at claim time* (rejected: the service cannot write the registry, and should not).
+
+## RFC-088: Data-driven interview cards with confirmed local captures (#652) — Durable decision
 
 **Decision.** Interview loop files are strict markdown/YAML data, served as
 one decision at a time by `loop_list`, `loop_start`, and `loop_answer`, alongside
@@ -1709,7 +1753,7 @@ Dossier flows, reviewed-community distribution/revocation, contribution CI,
 and migration of old interview entry points remain separate rollout stages.
 
 
-**RFC-085 privacy clarification (PR #653; maintainer-confirmed).** Loop capture
+**RFC-088 privacy clarification (PR #653; maintainer-confirmed).** Loop capture
 confirmation also governs Wingman's diagnostic copies. Transcript harvesting
 pre-scans for loop activity and imports only content-free event metadata for
 the entire transcript when found, including messages before the first loop
