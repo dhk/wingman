@@ -1686,7 +1686,7 @@ prompts, credentials or responses, and cannot migrate or modify another tenant's
 DB. The same CLI --all-tenants gate applies. This grants no provisioning authority.
 
 
-## RFC-085: Inspectable POV inputs and own-corpus date fallback (#649) — Durable decision
+## RFC-090: Inspectable POV inputs and own-corpus date fallback (#649) — Durable decision
 
 **Decision.** Own-POV selection keeps its 20-document mixed corpus/interview
 budget. Corpus documents use publication date when known, otherwise their
