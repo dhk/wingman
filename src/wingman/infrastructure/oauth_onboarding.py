@@ -86,6 +86,8 @@ class ReservedInvite:
     expires_at: float | None = None
     key_matches: bool = True
     approving: bool = False
+    #: The operator chose operator-funded inference when inviting (RFC-087).
+    funded: bool = False
 
     def status(self, *, now: float | None = None) -> str:
         """active, expired, key-mismatch or approving — never the address."""
@@ -305,6 +307,10 @@ class OAuthOnboardingStore:
                     raise OAuthOnboardingError(
                         f"OAuth onboarding state {self.path} has malformed invite entry {position}"
                     )
+            if "funded" in item and (item["funded"] is not True or "email_hmac" not in item):
+                raise OAuthOnboardingError(
+                    f"OAuth onboarding state {self.path} has malformed invite entry {position}"
+                )
             claim = item.get("claim")
             if claim is not None and (
                 not isinstance(claim, dict)
@@ -391,6 +397,15 @@ class OAuthOnboardingStore:
         if slug in existing_slugs:
             raise OAuthOnboardingError(f"tenant slug {slug!r} already exists")
 
+    @classmethod
+    def check_slug(cls, slug: str, existing_slugs: set[str]) -> None:
+        """Raise OAuthOnboardingError unless `slug` could be reserved now.
+
+        The same check `reserve_invite` applies, exposed so a caller can
+        preview a reservation without making one.
+        """
+        cls._check_slug(slug, existing_slugs)
+
     def reserve_invite(
         self,
         slug: str,
@@ -429,6 +444,7 @@ class OAuthOnboardingStore:
         existing_slugs: set[str],
         expires_days: int = DEFAULT_INVITE_DAYS,
         first_line: int | None = None,
+        funded: bool = False,
         now: float | None = None,
     ) -> None:
         """Reserve (email, slug) invites all-or-nothing.
@@ -484,6 +500,7 @@ class OAuthOnboardingStore:
                         "email_hmac": digest,
                         "key_id": key_id,
                         "expires_at": expires_at,
+                        **({"funded": True} if funded else {}),
                     }
                 )
             if len(state["invites"]) + len(additions) > self.invite_limit:
@@ -554,13 +571,14 @@ class OAuthOnboardingStore:
         *,
         subject: str,
         issuers: tuple[str, ...],
-        ready: Callable[[str], bool],
+        ready: Callable[[str, bool], bool],
         commit: Callable[[str], None],
         now: float | None = None,
     ) -> str | None:
         """Consume the unexpired invite for a verified address, under the lock.
 
-        `ready(slug)` vets the prepared tenant; `commit(slug)` writes the
+        `ready(slug, funded)` vets the prepared tenant, given whether the
+        invite itself chose funding; `commit(slug)` writes the
         identity binding. Only after commit succeeds are the invite and any
         pending rows for this subject on the trusted issuers removed; if it
         raises, this state is left exactly as it was.
@@ -597,7 +615,7 @@ class OAuthOnboardingStore:
             if match is None:
                 return None
             slug = str(match["slug"])
-            if not ready(slug):
+            if not ready(slug, match.get("funded") is True):
                 return None
             commit(slug)
             state["invites"] = [item for item in state["invites"] if item is not match]
@@ -691,6 +709,7 @@ class OAuthOnboardingStore:
                         expires_at=float(item["expires_at"]) if email_bound else None,
                         key_matches=not email_bound or item.get("key_id") == key_id,
                         approving=approving,
+                        funded=item.get("funded") is True,
                     )
                 )
             return result
@@ -839,8 +858,14 @@ def _registry_lock(path: Path) -> Iterator[None]:
                 pass
 
 
-def _register_unprivileged_tenant(path: Path, slug: str, data_dir: Path) -> bool:
-    """Append one exact fail-closed tenant entry by atomic replacement."""
+def _register_unprivileged_tenant(
+    path: Path, slug: str, data_dir: Path, *, funded: bool = False
+) -> bool:
+    """Append one exact fail-closed tenant entry by atomic replacement.
+
+    Never privileged. `funded` is written only when the operator asked for it
+    on a root-run email invite (RFC-087).
+    """
     from wingman.infrastructure.tenants import TenantRegistryError, load_registry
 
     with _registry_lock(path):
@@ -850,7 +875,12 @@ def _register_unprivileged_tenant(path: Path, slug: str, data_dir: Path) -> bool
             raise OAuthOnboardingError(str(exc)) from exc
         existing = next((tenant for tenant in tenants if tenant.slug == slug), None)
         if existing is not None:
-            if existing.data_dir == data_dir and not existing.privileged and not existing.funded:
+            if (
+                existing.data_dir == data_dir
+                and not existing.privileged
+                and not existing.super_user
+                and existing.funded == funded
+            ):
                 return False
             raise OAuthOnboardingError(
                 f"tenant slug {slug!r} already exists with different settings; nothing changed"
@@ -866,6 +896,7 @@ def _register_unprivileged_tenant(path: Path, slug: str, data_dir: Path) -> bool
             + "[[tenant]]\n"
             + f"slug = {json.dumps(slug)}\n"
             + f"data_dir = {json.dumps(str(data_dir))}\n"
+            + ("funded = true\n" if funded else "")
         )
         temporary: str | None = None
         try:
@@ -889,6 +920,24 @@ def _register_unprivileged_tenant(path: Path, slug: str, data_dir: Path) -> bool
                 f"was preserved: {exc}"
             ) from exc
         return True
+
+
+def _funded_invite_registered(path: Path, slug: str, data_dir: Path) -> bool:
+    """Whether `slug` is registered exactly as a funded email invite left it."""
+    from wingman.infrastructure.tenants import TenantRegistryError, load_registry
+
+    try:
+        tenants = load_registry(path)
+    except TenantRegistryError as exc:
+        raise OAuthOnboardingError(str(exc)) from exc
+    return any(
+        tenant.slug == slug
+        and tenant.data_dir == data_dir
+        and tenant.funded
+        and not tenant.privileged
+        and not tenant.super_user
+        for tenant in tenants
+    )
 
 
 @contextmanager
@@ -959,14 +1008,17 @@ def prepare_email_invites(
     service_user: str,
     expires_days: int = DEFAULT_INVITE_DAYS,
     first_line: int | None = None,
+    funded: bool = False,
 ) -> list[Path]:
     """Reserve email invites and prepare each one's empty, unbound tenant.
 
     The tenant registry is root-owned, so the shared service cannot add a
     tenant when someone signs in. The operator's invite (run with sudo, like
-    `oauth-approve`) does it here instead: an unprivileged, unfunded registry
+    `oauth-approve`) does it here instead: an unprivileged registry
     entry and an empty workspace that no identity can reach. A verified
     sign-in with the matching address then only binds the identity (#585).
+    With `funded`, every row's tenant is registered operator-funded and its
+    invite records that choice, so the sign-in may claim it (RFC-087).
 
     All-or-nothing for the reservations. If preparing a tenant fails, every
     reservation not yet fully prepared is withdrawn; a directory already
@@ -975,7 +1027,11 @@ def prepare_email_invites(
     store = OAuthOnboardingStore(onboarding_path_for(identity_path))
     with _as_service_user(service_user):
         store.reserve_email_invites(
-            rows, existing_slugs=existing_slugs, expires_days=expires_days, first_line=first_line
+            rows,
+            existing_slugs=existing_slugs,
+            expires_days=expires_days,
+            first_line=first_line,
+            funded=funded,
         )
     prepared: list[Path] = []
     done: set[str] = set()
@@ -993,7 +1049,7 @@ def prepare_email_invites(
                 marker.write_text(json.dumps({"slug": slug}) + "\n", encoding="utf-8")
                 marker.chmod(0o600)
                 _create_workspace(data_dir, "OAuth email invite")
-            _register_unprivileged_tenant(registry_path, slug, data_dir)
+            _register_unprivileged_tenant(registry_path, slug, data_dir, funded=funded)
             done.add(slug)
             prepared.append(data_dir)
     except BaseException:
@@ -1015,8 +1071,16 @@ def approve_pending_tenant(
     subject: str,
     service_user: str,
     trusted_issuers: Sequence[str],
+    register: Callable[[Path, str, Path], object] | None = None,
 ) -> Path:
-    """Consume one invite and create its isolated, unfunded tenant.
+    """Consume one invite and create its isolated, unprivileged tenant.
+
+    The tenant is unfunded unless a funded email invite already prepared it.
+
+    `register` is the one step that writes the root-owned registry. The CLI
+    runs as root and leaves it None (the in-process writer). The MCP tool runs
+    as the service account, which cannot write that file, and passes the
+    narrow root helper instead (RFC-086, #658); every other step is identical.
 
     The onboarding and identity claims serialize competing approvals.  Each
     durable step is idempotent, so interruption leaves a safe inaccessible
@@ -1044,6 +1108,7 @@ def approve_pending_tenant(
     also = tuple(other for other in dict.fromkeys(trusted_issuers) if other != issuer)
     store = OAuthOnboardingStore(onboarding_path_for(identity_path))
     with _as_service_user(service_user):
+        funded_invite = any(item.slug == slug and item.funded for item in store.invites())
         approval = store.begin_approval(slug, issuer, subject)
     reservation: str | None = None
     completed = False
@@ -1080,7 +1145,11 @@ def approve_pending_tenant(
                 )
                 marker.chmod(0o600)
             _create_workspace(data_dir, "OAuth invite approval")
-        _register_unprivileged_tenant(registry_path, slug, data_dir)
+        # A funded email invite's tenant is already registered, funded, by the
+        # root-run invite. Neither writer will touch a funded entry, and there
+        # is nothing to write.
+        if not (funded_invite and _funded_invite_registered(registry_path, slug, data_dir)):
+            (register or _register_unprivileged_tenant)(registry_path, slug, data_dir)
         with _as_service_user(service_user):
             # Identity map first, then onboarding: the same lock order as
             # the pending recorder and the email-invite claim.
