@@ -79,3 +79,21 @@ def test_keys_panel_asks_for_exactly_one_key_openrouter(tmp_path):
     assert "OpenRouter key" in html
     for short in ("anthropic", "voyage", "github"):
         assert f'name="{short}"' not in html
+
+
+def test_keys_panel_keeps_anthropic_field_for_anthropic_workspace(tmp_path):
+    """Codex #670: a pre-existing workspace still routing extraction to
+    Anthropic keeps that key editable until migrated."""
+    from wingman.webui import _keys_panel
+
+    config = _config(tmp_path, strict=True, funded=False)
+    config.models_config_path.parent.mkdir(parents=True, exist_ok=True)
+    config.models_config_path.write_text(
+        '[models.extract_fast]\nprovider = "anthropic"\nmodel = "claude-haiku-4-5"\n',
+        encoding="utf-8",
+    )
+    html = _keys_panel(config)
+    assert 'name="anthropic"' in html
+    assert 'name="openrouter"' in html
+    assert 'name="voyage"' not in html
+    assert 'name="github"' not in html

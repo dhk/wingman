@@ -30,9 +30,11 @@ import json
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from wingman.infrastructure import model_health
 from wingman.providers.base import ModelRequest, ModelResponse, ProviderError
 
 _ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -87,12 +89,16 @@ class OpenRouterProvider:
         max_results: int = DEFAULT_MAX_RESULTS,
         strict: bool = False,
         web_search: bool = False,
+        health_path: Path | None = None,
     ) -> None:
         self._model = model
         self._api_key = api_key
         self._max_results = max_results
         self._strict = strict
         self._web_search = web_search
+        # Terminal-refusal record (#528), same contract as AnthropicProvider:
+        # written on an account-level refusal, cleared by the next success.
+        self._health_path = health_path
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         if self._strict:
@@ -124,12 +130,21 @@ class OpenRouterProvider:
                 "Content-Type": "application/json",
             },
         )
+        resolved = api_key
         start = perf_counter()
         try:
             with urllib.request.urlopen(http_request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
+            if self._health_path is not None and model_health.is_terminal(exc.code, detail):
+                model_health.record_rejection(
+                    self._health_path,
+                    provider="openrouter",
+                    status_code=exc.code,
+                    message=detail or f"OpenRouter API returned {exc.code}",
+                    api_key=resolved,
+                )
             if exc.code == 401:
                 raise ProviderError("OpenRouter rejected the key (invalid or revoked)") from exc
             raise ProviderError(f"OpenRouter API returned {exc.code}: {detail}") from exc
@@ -145,6 +160,8 @@ class OpenRouterProvider:
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError(f"OpenRouter API response had an unexpected shape ({exc})") from exc
 
+        if self._health_path is not None:
+            model_health.clear_rejection(self._health_path)
         text = text.rstrip() + _format_sources(annotations)
 
         return ModelResponse(

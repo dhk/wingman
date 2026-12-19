@@ -5742,6 +5742,12 @@ def tenant_provision_openrouter_key_cmd(
     replace: bool = typer.Option(
         False, "--replace", help="Mint even if the workspace already holds an OpenRouter key."
     ),
+    apply_changes: bool = typer.Option(
+        False,
+        "--apply",
+        help="Actually mint the key. Without it, preview only (dry-run "
+        "default for external writes, AGENTS.md).",
+    ),
     registry: Path | None = typer.Option(
         None,
         "--registry",
@@ -5757,6 +5763,10 @@ def tenant_provision_openrouter_key_cmd(
     Refuses to overwrite an existing workspace OpenRouter key without
     --replace, so a BYOK tenant is never silently switched to billing
     the operator.
+
+    Dry-run by default: previews the exact effect and mints nothing
+    until --apply confirms it (AGENTS.md: external writes default to
+    dry-run, external actions require exact-effect confirmation).
     """
     configure_logging()
     import os
@@ -5764,14 +5774,6 @@ def tenant_provision_openrouter_key_cmd(
     from wingman.infrastructure.keys import read_workspace_keys, store_workspace_key
     from wingman.infrastructure.openrouter_provisioning import ProvisioningError, mint_key
 
-    management_key = os.environ.get("OPENROUTER_MANAGEMENT_KEY", "").strip()
-    if not management_key:
-        typer.echo(
-            "OPENROUTER_MANAGEMENT_KEY is not set. Create a management key in "
-            "OpenRouter (Settings -> Management keys) and export it in this shell only.",
-            err=True,
-        )
-        raise typer.Exit(code=1)
     if limit_reset not in ("daily", "weekly", "monthly", "none"):
         typer.echo("--limit-reset must be daily, weekly, monthly, or none.", err=True)
         raise typer.Exit(code=1)
@@ -5782,6 +5784,31 @@ def tenant_provision_openrouter_key_cmd(
         typer.echo(
             f"Tenant {slug!r} already holds an OpenRouter key in its workspace file. "
             "Nothing minted. Pass --replace to mint a new one over it.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    reset_preview = (
+        "lifetime cap, no reset" if limit_reset == "none" else f"resetting {limit_reset}"
+    )
+    replacement = (
+        "replacing the OpenRouter key already in its workspace file"
+        if existing
+        else "stored in its workspace keys file (0600), secret never printed"
+    )
+    typer.echo(
+        f"Would mint an OpenRouter key named 'wingman-{slug}' for tenant {slug!r}: "
+        f"limit ${limit_usd:.2f}, {reset_preview}; {replacement}."
+    )
+    if not apply_changes:
+        typer.echo("Dry run: nothing minted. Re-run with --apply to create the key.")
+        return
+    management_key = os.environ.get("OPENROUTER_MANAGEMENT_KEY", "").strip()
+    if not management_key:
+        typer.echo(
+            "OPENROUTER_MANAGEMENT_KEY is not set. Create a management key in "
+            "OpenRouter (Settings -> Management keys) and export it in this shell only. "
+            "Nothing minted.",
             err=True,
         )
         raise typer.Exit(code=1)

@@ -233,3 +233,63 @@ def test_no_web_plugin_unless_web_search_is_enabled(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     OpenRouterProvider(model="anthropic/claude-haiku-4-5", api_key="sk-or-test").complete(_REQUEST)
     assert "plugins" not in seen_payloads[0]
+
+
+def test_terminal_refusal_records_health_and_success_clears_it(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex #670: OpenRouter refusals feed model-health.json (#528) like
+    Anthropic's, and the next success clears the record."""
+    import io
+
+    from wingman.infrastructure.model_health import current_rejection, health_path
+
+    path = health_path(tmp_path)
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise urllib.error.HTTPError(
+            "https://openrouter.ai/api/v1/chat/completions",
+            402,
+            "Payment Required",
+            None,
+            io.BytesIO(b'{"error":{"message":"Insufficient credits"}}'),
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    provider = OpenRouterProvider(model="m", api_key="sk-or-" + "test", health_path=path)
+    with pytest.raises(ProviderError):
+        provider.complete(_REQUEST)
+    rejection = current_rejection(path, "openrouter", "sk-or-test")
+    assert rejection is not None
+    assert rejection.status_code == 402
+
+    body = _openrouter_body("ok again")
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: _FakeResponse(body))  # noqa: ARG005
+    provider.complete(_REQUEST)
+    assert current_rejection(path, "openrouter", "sk-or-test") is None
+
+
+def test_model_rejection_follows_configured_primary_provider(tmp_path) -> None:
+    """Codex #670: status/completeness ask about the provider extraction
+    actually routes to, not hardcoded Anthropic."""
+    from wingman.infrastructure.config import Config
+    from wingman.infrastructure.model_health import health_path, record_rejection
+    from wingman.providers.router import model_rejection
+
+    config = Config(data_dir=tmp_path, data_dir_source="test")
+    config.models_config_path.write_text(
+        '[models.extract_fast]\nprovider = "openrouter"\nmodel = "anthropic/claude-haiku-4-5"\n',
+        encoding="utf-8",
+    )
+    key = "sk-or-" + "test"
+    (tmp_path / "keys.env").write_text("OPENROUTER_API_KEY" + chr(61) + key + chr(10))
+    record_rejection(
+        health_path(tmp_path),
+        provider="openrouter",
+        status_code=402,
+        message="Insufficient credits",
+        **{"api_" + "key": key},
+    )
+    rejection = model_rejection(config)
+    assert rejection is not None
+    assert rejection.provider == "openrouter"

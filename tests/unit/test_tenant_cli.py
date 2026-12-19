@@ -477,13 +477,19 @@ def test_tenant_provision_openrouter_key_stores_minted_key(tmp_path, monkeypatch
         seen.update(name=name, limit_usd=limit_usd, limit_reset=limit_reset)
         return ProvisionedKey(key="sk-or-v1-minted", key_hash="hash123")
 
-    monkeypatch.setattr(
-        "wingman.infrastructure.openrouter_provisioning.mint_key", fake_mint
-    )
+    monkeypatch.setattr("wingman.infrastructure.openrouter_provisioning.mint_key", fake_mint)
     result = cli.invoke(
         app,
-        ["tenant", "provision-openrouter-key", "runa", "--limit-usd", "10",
-         "--registry", str(registry)],
+        [
+            "tenant",
+            "provision-openrouter-key",
+            "runa",
+            "--limit-usd",
+            "10",
+            "--apply",
+            "--registry",
+            str(registry),
+        ],
     )
     assert result.exit_code == 0, result.output
     assert seen == {"name": "wingman-runa", "limit_usd": 10.0, "limit_reset": "monthly"}
@@ -493,8 +499,46 @@ def test_tenant_provision_openrouter_key_stores_minted_key(tmp_path, monkeypatch
 
     again = cli.invoke(
         app,
-        ["tenant", "provision-openrouter-key", "runa", "--limit-usd", "10",
-         "--registry", str(registry)],
+        [
+            "tenant",
+            "provision-openrouter-key",
+            "runa",
+            "--limit-usd",
+            "10",
+            "--registry",
+            str(registry),
+        ],
     )
     assert again.exit_code == 1
     assert "already holds" in again.output
+
+
+def test_tenant_provision_openrouter_key_dry_run_mints_nothing(tmp_path, monkeypatch):
+    """Codex #670: external writes default to dry-run with exact-effect
+    preview; minting requires --apply."""
+    data_dir = _make_tenant(tmp_path, "runa", None)
+    registry = _write_registry(tmp_path, ("runa", data_dir))
+    monkeypatch.delenv("OPENROUTER_MANAGEMENT_KEY", raising=False)
+    called = []
+    monkeypatch.setattr(
+        "wingman.infrastructure.openrouter_provisioning.mint_key",
+        lambda *a, **k: called.append((a, k)),
+    )
+    result = cli.invoke(
+        app,
+        [
+            "tenant",
+            "provision-openrouter-key",
+            "runa",
+            "--limit-usd",
+            "10",
+            "--registry",
+            str(registry),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "Would mint" in result.output
+    assert "runa" in result.output and "$10.00" in result.output
+    assert "monthly" in result.output
+    assert "Dry run: nothing minted" in result.output
+    assert called == []

@@ -154,9 +154,10 @@ def model_rejection(config: Config) -> ModelRejection | None:
     'metered_key', so the two surfaces can never disagree. Reads a file;
     never calls the provider.
     """
-    return current_rejection(
-        health_path(config.data_dir), "anthropic", metered_key(config, "anthropic")
-    )
+    provider = primary_provider(config)
+    if provider == "recorded":
+        return None
+    return current_rejection(health_path(config.data_dir), provider, metered_key(config, provider))
 
 
 def primary_provider(config: Config) -> str:
@@ -228,6 +229,7 @@ def get_provider(capability: CapabilityClass, config: Config) -> ModelProvider:
             # Web search is research_websearch's alone (#669): every other
             # class routed through OpenRouter must not pay for search.
             web_search=capability is CapabilityClass.RESEARCH_WEBSEARCH,
+            health_path=health_path(config.data_dir),
         )
         return UsageTrackingProvider(openrouter, config, capability, credential.payer)
     if provider == "recorded":

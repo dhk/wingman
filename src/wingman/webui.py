@@ -790,10 +790,18 @@ def _keys_panel(config: Config, step: str = "", *, csrf_token: str = "") -> str:
         if step
         else '<span class="stepno">API keys</span>'
     )
+    # OpenRouter is the default ask (#669), but a pre-existing workspace
+    # whose models.toml still routes extraction to Anthropic must keep
+    # that key editable until it is migrated (Codex review, #670) —
+    # otherwise adding the only offered key cannot unblock it.
+    from wingman.providers.router import primary_provider
+
+    provider = primary_provider(config)
+    wanted = {"openrouter", provider} if provider in {"anthropic", "openrouter"} else {"openrouter"}
     fields = "".join(
         _key_field(short, env_var, source)
         for short, env_var, source in key_status_rows(config.data_dir, config)
-        if short == "openrouter"
+        if short in wanted
     )
     csrf = f'<input type="hidden" name="_csrf" value="{_e(csrf_token)}">' if csrf_token else ""
     return (
@@ -907,7 +915,8 @@ def _oauth_workspace_summary(config: Config, csrf_token: str) -> Response | None
         body.append(_upload_panel(step="Add or replace data", csrf_token=csrf_token))
     else:
         body.append(
-            '<div class="panel"><span class="stepno">One thing to do: add your OpenRouter '
+            '<div class="panel"><span class="stepno">One thing to do: add your '
+            f"{'OpenRouter' if provider == 'openrouter' else provider.capitalize()} "
             "key</span><p>Your data is here, but nothing model-backed can run until a key "
             "is verified. Uploads are accepted again once it is.</p></div>"
         )
@@ -950,7 +959,7 @@ async def ui_oauth_setup(request: Request) -> Response:
     else:
         body.append(
             '<div class="panel"><span class="stepno">02 — Upload your CV</span>'
-            "<p>Add and verify an OpenRouter key first. No model call has been made, "
+            "<p>Add and verify your API key first. No model call has been made, "
             "and no CV upload will be accepted until the extraction key is ready.</p></div>"
         )
     body.append(
@@ -1117,7 +1126,7 @@ async def ui_upload(request: Request) -> Response:
     if _browser_setup.get() is not None and not _has_extraction_key(config):
         return _page(
             "Upload",
-            f'{back}<div class="report-box err">Add and verify an OpenRouter key first. '
+            f'{back}<div class="report-box err">Add and verify your API key first. '
             "No model call was made and no upload was stored.</div>",
         )
 
@@ -1303,7 +1312,11 @@ async def ui_keys(request: Request) -> Response:
     form = await request.form()
     lines: list[str] = []
     failures: list[str] = []
-    for short in ("openrouter",):
+    from wingman.providers.router import primary_provider
+
+    provider = primary_provider(config)
+    accepted = ("openrouter", provider) if provider == "anthropic" else ("openrouter",)
+    for short in accepted:
         raw = form.get(short)
         value = raw.strip() if isinstance(raw, str) else ""
         if not value:
