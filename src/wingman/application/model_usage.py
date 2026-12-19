@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import tomllib
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -247,4 +248,110 @@ def funded_ranking(tenants: list[Tenant], limit: int) -> str:
     lines = ["Funded spend ranking (known priced subtotal in selected rows; lower bound):"]
     for cost, slug, incomplete in sorted(ranked, key=lambda item: (-item[0], item[1])):
         lines.append(f"- {slug}: ${cost:.6f}" + (" [incomplete]" if incomplete else ""))
+    return "\n".join(lines)
+
+
+def threshold_report(
+    tenants: list[Tenant],
+    *,
+    threshold_usd: Decimal,
+    period_days: int,
+    limit: int,
+    now: datetime | None = None,
+) -> str:
+    """Operator digest: who crossed a spend threshold in the period (#667).
+
+    The soft signal behind per-user key credit limits (#669): the cap is
+    the hard ceiling, this report is how the operator notices egregious
+    use and follows up personally. No automatic cutoff, no user-facing
+    warning. A tenant appears only at or above the threshold, with the
+    multiple crossed, so a runaway escalates (2x, 3x...) instead of
+    reporting once and going quiet. Spend is priced from each workspace's
+    models.toml at read time, like every other usage report; unpriced
+    calls make a total a lower bound and are named as such — a tenant
+    whose known subtotal is under the threshold but who has unpriced
+    calls is listed separately as "cannot tell", never silently cleared.
+    All payers count: a provisioned per-user key resolves as workspace
+    BYOK, so filtering to FUNDED would hide exactly the spend this
+    report exists to catch.
+    """
+    if threshold_usd <= 0:
+        raise ValueError("threshold must be a positive dollar amount")
+    if period_days <= 0:
+        raise ValueError("period must be a positive number of days")
+    moment = now if now is not None else datetime.now(UTC)
+    since = moment - timedelta(days=period_days)
+
+    crossed: list[tuple[Decimal, str, str]] = []
+    unknown: list[str] = []
+    failures: list[str] = []
+    for tenant in tenants:
+        try:
+            config = Config(data_dir=tenant.data_dir, data_dir_source="read-only usage report")
+            if not config.db_path.exists():
+                continue
+            read = read_usage(config.db_path, limit)
+            rows = [
+                row
+                for row in read.rows
+                if row.payer is not Payer.OFFLINE and row.recorded_at >= since
+            ]
+            priced = price_usage(config, rows)
+            known = sum((item.cost_usd for item in priced if item.cost_usd is not None), Decimal(0))
+            unpriced = sum(1 for item in priced if item.cost_usd is None)
+            truncated = read.total > len(read.rows)
+            if known >= threshold_usd:
+                multiple = int(known / threshold_usd)
+                by_capability: dict[str, Decimal] = {}
+                for item in priced:
+                    if item.cost_usd is not None:
+                        cap = item.usage.capability
+                        by_capability[cap] = by_capability.get(cap, Decimal(0)) + item.cost_usd
+                breakdown = ", ".join(
+                    f"{cap} ${cost:.2f}"
+                    for cap, cost in sorted(by_capability.items(), key=lambda kv: -kv[1])
+                )
+                notes = []
+                if unpriced:
+                    notes.append(f"{unpriced} unpriced call(s) not counted")
+                if truncated:
+                    notes.append("ledger truncated by --limit; total is a lower bound")
+                suffix = f" ({'; '.join(notes)})" if notes else ""
+                crossed.append(
+                    (
+                        known,
+                        tenant.slug,
+                        (
+                            f"- {tenant.slug}: ${known:.2f} in {period_days}d "
+                            f"({multiple}x the ${threshold_usd:.2f} threshold) — "
+                            f"{breakdown}{suffix}"
+                        ),
+                    )
+                )
+            elif unpriced or truncated:
+                unknown.append(
+                    f"- {tenant.slug}: known ${known:.2f}, but "
+                    f"{unpriced} unpriced call(s)"
+                    + (" and a truncated ledger" if truncated else "")
+                    + " — cannot tell whether the threshold was crossed"
+                )
+        except Exception as exc:  # noqa: BLE001 — one bad tenant must not hide the rest
+            failures.append(f"- {tenant.slug}: could not be read — {exc}")
+
+    lines = [
+        (
+            f"Spend threshold report: >= ${threshold_usd:.2f} per tenant "
+            f"in the last {period_days} day(s), priced at read time (lower bound)."
+        )
+    ]
+    if crossed:
+        lines += [line for _known, _slug, line in sorted(crossed, key=lambda c: -c[0])]
+    else:
+        lines.append("No tenant crossed the threshold.")
+    if unknown:
+        lines.append("Cannot tell (unpriced usage):")
+        lines += unknown
+    if failures:
+        lines.append("Could not be read:")
+        lines += failures
     return "\n".join(lines)
