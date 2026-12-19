@@ -51,26 +51,62 @@ def _row(
 def test_crossing_tenant_reported_with_multiple_and_breakdown(tmp_path):
     heavy = _tenant(tmp_path, "heavy", [_row(), _row(), _row(), _row()])  # $12
     light = _tenant(tmp_path, "light", [_row()])  # $3
-    report = threshold_report(
+    report, failed = threshold_report(
         [heavy, light], threshold_usd=Decimal(5), period_days=30, limit=100, now=_NOW
     )
     assert "heavy: $12.00" in report
     assert "2x the $5.00 threshold" in report
     assert "synthesize_balanced $12.00" in report
     assert "light" not in report
+    assert failed is False
 
 
 def test_old_spend_outside_period_does_not_count(tmp_path):
     old = _tenant(tmp_path, "old", [_row(days_ago=90), _row(days_ago=90)])
-    report = threshold_report([old], threshold_usd=Decimal(5), period_days=30, limit=100, now=_NOW)
+    report, _failed = threshold_report(
+        [old], threshold_usd=Decimal(5), period_days=30, limit=100, now=_NOW
+    )
     assert "No tenant crossed" in report
     assert "old:" not in report
 
 
 def test_unpriced_spend_is_cannot_tell_never_silently_cleared(tmp_path):
     mystery = _tenant(tmp_path, "mystery", [_row()], priced=False)
-    report = threshold_report(
+    report, _failed = threshold_report(
         [mystery], threshold_usd=Decimal(5), period_days=30, limit=100, now=_NOW
     )
     assert "Cannot tell" in report
     assert "mystery" in report
+
+
+def test_truncation_outside_window_is_not_cannot_tell(tmp_path):
+    # Regression (Codex #671): old history beyond --limit must not mark
+    # the window unknown when the selected rows already cover it.
+    old = _tenant(tmp_path, "old", [_row(days_ago=90), _row(days_ago=90)])
+    report, failed = threshold_report(
+        [old], threshold_usd=Decimal(5), period_days=30, limit=1, now=_NOW
+    )
+    assert "No tenant crossed" in report
+    assert "Cannot tell" not in report
+    assert failed is False
+
+
+def test_truncation_inside_window_is_cannot_tell(tmp_path):
+    recent = _tenant(tmp_path, "recent", [_row(), _row()])
+    report, _failed = threshold_report(
+        [recent], threshold_usd=Decimal(5), period_days=30, limit=1, now=_NOW
+    )
+    assert "Cannot tell" in report
+    assert "recent" in report
+
+
+def test_unreadable_ledger_reports_failure(tmp_path):
+    # Regression (Codex #671): timer monitoring must see failure, not a
+    # successful partial digest.
+    broken = _tenant(tmp_path, "broken", [_row()])
+    (broken.data_dir / "wingman.db").write_bytes(b"not a database")
+    report, failed = threshold_report(
+        [broken], threshold_usd=Decimal(5), period_days=30, limit=100, now=_NOW
+    )
+    assert "Could not be read" in report
+    assert failed is True

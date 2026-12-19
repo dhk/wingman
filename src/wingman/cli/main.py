@@ -1479,14 +1479,19 @@ def usage(
     if threshold_usd is not None:
         from decimal import Decimal
 
-        typer.echo(
-            threshold_report(
-                tenants,
-                threshold_usd=Decimal(str(threshold_usd)),
-                period_days=period_days,
-                limit=limit,
-            )
+        report, unreadable = threshold_report(
+            tenants,
+            threshold_usd=Decimal(str(threshold_usd)),
+            period_days=period_days,
+            limit=limit,
         )
+        typer.echo(report)
+        if unreadable:
+            typer.echo(
+                "Some tenant workspace(s) could not be read; the digest above is partial.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
         return
     typer.echo(funded_ranking(tenants, limit))
     failures = 0

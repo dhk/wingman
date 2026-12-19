@@ -258,7 +258,7 @@ def threshold_report(
     period_days: int,
     limit: int,
     now: datetime | None = None,
-) -> str:
+) -> tuple[str, bool]:
     """Operator digest: who crossed a spend threshold in the period (#667).
 
     The soft signal behind per-user key credit limits (#669): the cap is
@@ -274,6 +274,9 @@ def threshold_report(
     All payers count: a provisioned per-user key resolves as workspace
     BYOK, so filtering to FUNDED would hide exactly the spend this
     report exists to catch.
+
+    Returns (report, any_ledger_unreadable) so a timer can fail loudly
+    instead of treating a partial digest as a successful run.
     """
     if threshold_usd <= 0:
         raise ValueError("threshold must be a positive dollar amount")
@@ -299,7 +302,13 @@ def threshold_report(
             priced = price_usage(config, rows)
             known = sum((item.cost_usd for item in priced if item.cost_usd is not None), Decimal(0))
             unpriced = sum(1 for item in priced if item.cost_usd is None)
-            truncated = read.total > len(read.rows)
+            # Rows are newest-first: truncation only clouds the window if
+            # the oldest selected row is still inside it. If it predates
+            # the window, every omitted row is older still and the window
+            # is fully covered despite old history beyond --limit.
+            truncated = read.total > len(read.rows) and (
+                not read.rows or min(row.recorded_at for row in read.rows) >= since
+            )
             if known >= threshold_usd:
                 multiple = int(known / threshold_usd)
                 by_capability: dict[str, Decimal] = {}
@@ -354,4 +363,4 @@ def threshold_report(
     if failures:
         lines.append("Could not be read:")
         lines += failures
-    return "\n".join(lines)
+    return "\n".join(lines), bool(failures)
