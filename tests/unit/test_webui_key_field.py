@@ -67,3 +67,15 @@ def test_funded_fallback_says_the_shared_key_is_in_use_and_can_be_overridden():
     html = _key_field("anthropic", "ANTHROPIC_API_KEY", "global file (funded)")
     assert "funded" in html
     assert "set your own here" in html
+
+
+def test_keys_panel_asks_for_exactly_one_key_openrouter(tmp_path):
+    """#669: onboarding asks for one key. Anthropic/Voyage/GitHub are
+    operator-side or dormant fallback, never a user ask."""
+    from wingman.webui import _keys_panel
+
+    html = _keys_panel(_config(tmp_path, strict=True, funded=True))
+    assert 'name="openrouter"' in html
+    assert "OpenRouter key" in html
+    for short in ("anthropic", "voyage", "github"):
+        assert f'name="{short}"' not in html

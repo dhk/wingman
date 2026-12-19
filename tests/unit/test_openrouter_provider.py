@@ -191,7 +191,7 @@ def test_request_includes_web_plugin_with_bounded_max_results(
         return _FakeResponse(body)
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
-    provider = OpenRouterProvider(model="m", api_key="sk-or-test", max_results=3)
+    provider = OpenRouterProvider(model="m", api_key="sk-or-test", max_results=3, web_search=True)
     provider.complete(_REQUEST)
     assert seen_payloads[0]["plugins"] == [{"id": "web", "engine": "exa", "max_results": 3}]
     assert "tools" not in seen_payloads[0]  # never the open-ended agentic surface
@@ -217,3 +217,19 @@ def test_complete_reports_finish_reason_stop_when_complete(
     provider = OpenRouterProvider(model="m", api_key="sk-or-test")
     response = provider.complete(_REQUEST)
     assert response.finish_reason == "stop"
+
+
+def test_no_web_plugin_unless_web_search_is_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#669: OpenRouter now serves every capability class; only
+    research_websearch may search. A default provider must send no plugin,
+    so ordinary extraction never pays for search results."""
+    body = _openrouter_body("ok")
+    seen_payloads: list[dict] = []
+
+    def fake_urlopen(request, timeout=None):  # noqa: ARG001
+        seen_payloads.append(json.loads(request.data.decode("utf-8")))
+        return _FakeResponse(body)
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    OpenRouterProvider(model="anthropic/claude-haiku-4-5", api_key="sk-or-test").complete(_REQUEST)
+    assert "plugins" not in seen_payloads[0]

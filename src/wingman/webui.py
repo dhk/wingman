@@ -712,7 +712,7 @@ def _connect_panel(request: Request, token: str, step: str = "") -> str:
 
 
 def _key_field(short: str, env_var: str, source: str) -> str:
-    label = f"{short.capitalize()} key"
+    label = {"openrouter": "OpenRouter key"}.get(short, f"{short.capitalize()} key")
     if source == "environment":
         # Single-account only. A tenant never reaches this branch (see
         # 'key_status_rows'), which is the point: this renders readonly,
@@ -793,6 +793,7 @@ def _keys_panel(config: Config, step: str = "", *, csrf_token: str = "") -> str:
     fields = "".join(
         _key_field(short, env_var, source)
         for short, env_var, source in key_status_rows(config.data_dir, config)
+        if short == "openrouter"
     )
     csrf = f'<input type="hidden" name="_csrf" value="{_e(csrf_token)}">' if csrf_token else ""
     return (
@@ -813,9 +814,19 @@ def _keys_panel(config: Config, step: str = "", *, csrf_token: str = "") -> str:
 
 
 def _has_extraction_key(config: Config) -> bool:
-    """Whether first CV ingestion can run without borrowing an undeclared key."""
+    """Whether first CV ingestion can run without borrowing an undeclared key.
+
+    Follows the provider extract_fast actually routes to (#669): OpenRouter
+    for a fresh workspace, Anthropic for a pre-existing one that still
+    names it in models.toml.
+    """
+    from wingman.providers.router import primary_provider
+
+    provider = primary_provider(config)
+    if provider == "recorded":
+        return True
     return any(
-        short == "anthropic" and source in {"workspace file", "global file (funded)"}
+        short == provider and source in {"workspace file", "global file (funded)"}
         for short, _env_var, source in key_status_rows(config.data_dir, config)
     )
 
@@ -844,18 +855,21 @@ def _oauth_workspace_summary(config: Config, csrf_token: str) -> Response | None
     if documents == 0:
         return None
 
-    anthropic = next(
+    from wingman.providers.router import primary_provider
+
+    provider = primary_provider(config)
+    key_source = next(
         (
             source
             for short, _env, source in key_status_rows(config.data_dir, config)
-            if short == "anthropic"
+            if short == provider
         ),
         "not set",
     )
     key_line = {
         "workspace file": "verified · your own key",
         "global file (funded)": "using the shared key this workspace is funded with",
-    }.get(anthropic, "not set")
+    }.get(key_source, "not set")
     plural = "" if documents == 1 else "s"
     data_line = f"{documents} document{plural} ingested · {profile_items} profile items"
     if last_ingest is not None:
@@ -869,7 +883,10 @@ def _oauth_workspace_summary(config: Config, csrf_token: str) -> Response | None
     rows = "".join(
         f'<div class="field"><label>{_e(label)}</label><span>{_e(value)}</span></div>'
         for label, value in (
-            ("Anthropic key", key_line),
+            (
+                {"openrouter": "OpenRouter key"}.get(provider, f"{provider.capitalize()} key"),
+                key_line,
+            ),
             ("Your data", data_line),
             ("Latest digest", digest_line),
         )
@@ -890,7 +907,7 @@ def _oauth_workspace_summary(config: Config, csrf_token: str) -> Response | None
         body.append(_upload_panel(step="Add or replace data", csrf_token=csrf_token))
     else:
         body.append(
-            '<div class="panel"><span class="stepno">One thing to do: add your Anthropic '
+            '<div class="panel"><span class="stepno">One thing to do: add your OpenRouter '
             "key</span><p>Your data is here, but nothing model-backed can run until a key "
             "is verified. Uploads are accepted again once it is.</p></div>"
         )
@@ -933,7 +950,7 @@ async def ui_oauth_setup(request: Request) -> Response:
     else:
         body.append(
             '<div class="panel"><span class="stepno">02 — Upload your CV</span>'
-            "<p>Add and verify an Anthropic key first. No model call has been made, "
+            "<p>Add and verify an OpenRouter key first. No model call has been made, "
             "and no CV upload will be accepted until the extraction key is ready.</p></div>"
         )
     body.append(
@@ -1100,7 +1117,7 @@ async def ui_upload(request: Request) -> Response:
     if _browser_setup.get() is not None and not _has_extraction_key(config):
         return _page(
             "Upload",
-            f'{back}<div class="report-box err">Add and verify an Anthropic key first. '
+            f'{back}<div class="report-box err">Add and verify an OpenRouter key first. '
             "No model call was made and no upload was stored.</div>",
         )
 
@@ -1249,8 +1266,31 @@ def _validate_voyage(value: str) -> str | None:
     return None
 
 
+def _validate_openrouter(value: str) -> str | None:
+    """GET /api/v1/key is free and answers only for a live key (#669)."""
+    import httpx
+
+    try:
+        response = httpx.get(
+            "https://openrouter.ai/api/v1/key",
+            headers={"Authorization": f"Bearer {value}"},
+            timeout=20,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return f"could not verify the OpenRouter key ({exc})."
+    if response.status_code in (401, 403):
+        return "OpenRouter rejected the key (authentication failed)."
+    if response.status_code >= 400:
+        return f"OpenRouter verification failed (HTTP {response.status_code})."
+    return None
+
+
 # Injectable for tests: short name -> validator(value) -> error | None.
-VALIDATORS = {"anthropic": _validate_anthropic, "voyage": _validate_voyage}
+VALIDATORS = {
+    "openrouter": _validate_openrouter,
+    "anthropic": _validate_anthropic,
+    "voyage": _validate_voyage,
+}
 
 
 async def ui_keys(request: Request) -> Response:
@@ -1263,7 +1303,7 @@ async def ui_keys(request: Request) -> Response:
     form = await request.form()
     lines: list[str] = []
     failures: list[str] = []
-    for short in ("anthropic", "voyage"):
+    for short in ("openrouter",):
         raw = form.get(short)
         value = raw.strip() if isinstance(raw, str) else ""
         if not value:

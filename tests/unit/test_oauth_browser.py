@@ -288,22 +288,22 @@ def test_setup_requires_csrf_and_stores_key_only_in_tenants_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, tenant, _validated = _world(tmp_path, monkeypatch)
-    monkeypatch.setitem(webui_module.VALIDATORS, "anthropic", lambda _value: None)
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", lambda _value: None)
     _sign_in(client)
     page = client.get("/setup/")
 
-    refused = client.post("/setup/keys", data={"anthropic": "sk-ant-test"})
+    refused = client.post("/setup/keys", data={"openrouter": "sk-or-test"})
     assert refused.status_code == 403
     assert not (tenant.data_dir / "keys.env").exists()
 
     stored = client.post(
         "/setup/keys",
-        data={"_csrf": _csrf(page.text), "anthropic": "sk-ant-test"},
+        data={"_csrf": _csrf(page.text), "openrouter": "sk-or-test"},
     )
     assert stored.status_code == 200
     contents = (tenant.data_dir / "keys.env").read_text(encoding="utf-8")
-    assert "sk-ant-test" in contents
-    assert "sk-ant-test" not in stored.text
+    assert "sk-or-test" in contents
+    assert "sk-or-test" not in stored.text
 
 
 def test_cv_upload_is_refused_before_key_without_reading_or_storing_it(
@@ -639,12 +639,12 @@ def test_existing_workspace_sees_a_summary_not_first_run_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, tenant, _validated = _world(tmp_path, monkeypatch)
-    monkeypatch.setitem(webui_module.VALIDATORS, "anthropic", lambda _value: None)
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", lambda _value: None)
     _seed_existing_workspace(tenant)
     _sign_in(client)
     client.post(
         "/setup/keys",
-        data={"_csrf": _csrf(client.get("/setup/").text), "anthropic": "sk-ant-test"},
+        data={"_csrf": _csrf(client.get("/setup/").text), "openrouter": "sk-or-test"},
     )
 
     page = client.get("/setup/").text
@@ -653,7 +653,7 @@ def test_existing_workspace_sees_a_summary_not_first_run_setup(
     assert str(tenant.config().data_dir) not in page
     assert tenant.slug in page
     assert "Your workspace" in page
-    assert "Anthropic key" in page and "verified" in page
+    assert "OpenRouter key" in page and "verified" in page
     assert "1 document" in page and "14 Sep 2026" in page
     assert "Latest digest" in page
     assert "what’s my status?" in page
@@ -661,7 +661,7 @@ def test_existing_workspace_sees_a_summary_not_first_run_setup(
     assert "Update key" in page and "Add or replace data" in page
     assert page.count('name="_csrf"') >= 3
     # Nothing private or capability-bearing reaches the page.
-    assert "sk-ant-test" not in page
+    assert "sk-or-test" not in page
     assert "/private/path" not in page and "taylor-cv" not in page
     assert "/ui/" not in page and "/mcp/" not in page
 
@@ -677,7 +677,7 @@ def test_existing_workspace_without_a_key_is_told_the_one_thing_to_do(
 
     assert "Set up your workspace" not in page
     assert "Your workspace" in page
-    assert "One thing to do: add your Anthropic key" in page
+    assert "One thing to do: add your OpenRouter key" in page
     assert "No digest yet" in page
     # The upload form stays withheld until the extraction key exists.
     assert 'action="upload"' not in page
@@ -707,10 +707,10 @@ def test_oauth_upload_errors_hide_server_paths(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, empty: bool
 ) -> None:
     client, tenant, _ = _world(tmp_path, monkeypatch)
-    monkeypatch.setitem(webui_module.VALIDATORS, "anthropic", lambda _value: None)
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", lambda _value: None)
     _sign_in(client)
     client.post(
-        "/setup/keys", data={"_csrf": _csrf(client.get("/setup/").text), "anthropic": "sk-ant-test"}
+        "/setup/keys", data={"_csrf": _csrf(client.get("/setup/").text), "openrouter": "sk-or-test"}
     )
     if empty:
         from wingman.application.ingest import IngestError
@@ -737,7 +737,7 @@ def test_oauth_key_store_error_hides_server_paths(
     from wingman.infrastructure.keys import KeyStoreError
 
     client, tenant, _ = _world(tmp_path, monkeypatch)
-    monkeypatch.setitem(webui_module.VALIDATORS, "anthropic", lambda _value: None)
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", lambda _value: None)
 
     def fail(*args):
         raise KeyStoreError(f"cannot write {tenant.data_dir}/secrets.env")
@@ -745,7 +745,7 @@ def test_oauth_key_store_error_hides_server_paths(
     monkeypatch.setattr("wingman.infrastructure.keys.store_workspace_key", fail)
     _sign_in(client)
     page = client.post(
-        "/setup/keys", data={"_csrf": _csrf(client.get("/setup/").text), "anthropic": "sk-ant-test"}
+        "/setup/keys", data={"_csrf": _csrf(client.get("/setup/").text), "openrouter": "sk-or-test"}
     )
     assert str(tenant.data_dir) not in page.text
     assert "could not store" in page.text

@@ -29,12 +29,14 @@ from wingman.providers.usage import UsageTrackingEmbeddingProvider, UsageTrackin
 DEFAULT_MODELS_TOML = """\
 # Maps capability classes (docs/RFC.md, RFC-004) to concrete providers and models.
 # Edit freely; model names belong here, never in code.
-# provider = "anthropic" calls the Anthropic API (ANTHROPIC_API_KEY required).
-# provider = "recorded" replays a stored response: add path = "/path/to/response.json".
+# provider = "openrouter" calls OpenRouter (OPENROUTER_API_KEY required) —
+# one key for every class below (#669). provider = "anthropic" remains as a
+# dormant fallback (ANTHROPIC_API_KEY). provider = "recorded" replays a
+# stored response: add path = "/path/to/response.json".
 
 [models.extract_fast]
-provider = "anthropic"
-model = "claude-haiku-4-5"
+provider = "openrouter"
+model = "anthropic/claude-haiku-4-5"
 # Optional usage prices are applied when a report is read, never stored in the ledger:
 # pricing_models = ["explicit-returned-model-id"]  # operator-verified aliases only
 # input_usd_per_million = 0.0
@@ -44,16 +46,16 @@ model = "claude-haiku-4-5"
 # search_result_usd = 0.0
 
 [models.synthesize_balanced]
-provider = "anthropic"
-model = "claude-sonnet-5"
+provider = "openrouter"
+model = "anthropic/claude-sonnet-5"
 
 [models.reason_frontier]
-provider = "anthropic"
-model = "claude-opus-4-8"
+provider = "openrouter"
+model = "anthropic/claude-opus-4-8"
 
 [models.critic_independent]
-provider = "anthropic"
-model = "claude-sonnet-5"
+provider = "openrouter"
+model = "anthropic/claude-sonnet-5"
 
 # Semantic similarity (RFC-010). provider = "voyage" calls the Voyage AI
 # embeddings API (VOYAGE_API_KEY required); provider = "hashed" is a local,
@@ -157,6 +159,35 @@ def model_rejection(config: Config) -> ModelRejection | None:
     )
 
 
+def primary_provider(config: Config) -> str:
+    """The provider the ordinary capability classes route to, per models.toml.
+
+    Availability checks ("can this workspace call a model at all?") used to
+    hardcode Anthropic; with OpenRouter-only defaults (#669) they must ask
+    about whichever provider extract_fast actually names. A missing or
+    unreadable config answers "openrouter", the default a fresh workspace
+    gets; a recorded/offline config answers "recorded".
+    """
+    try:
+        data = tomllib.loads(config.models_config_path.read_text(encoding="utf-8"))
+        provider = data.get("models", {}).get("extract_fast", {}).get("provider")
+    except (OSError, tomllib.TOMLDecodeError, AttributeError):
+        return "openrouter"
+    return provider if provider in KNOWN_KEYS or provider == "recorded" else "openrouter"
+
+
+def inference_key(config: Config) -> str | None:
+    """The key ordinary model calls would spend, or None if there is none.
+
+    "recorded" needs no key and is always available, reported as a sentinel
+    so callers' `is None` checks keep their meaning.
+    """
+    provider = primary_provider(config)
+    if provider == "recorded":
+        return "recorded"
+    return metered_key(config, provider)
+
+
 def get_provider(capability: CapabilityClass, config: Config) -> ModelProvider:
     path = config.models_config_path
     if not path.exists():
@@ -191,7 +222,12 @@ def get_provider(capability: CapabilityClass, config: Config) -> ModelProvider:
             raise ModelConfigError(f"[models.{capability.value}] needs a 'model' name in {path}.")
         credential = resolve_metered_credential(config, "openrouter")
         openrouter = OpenRouterProvider(
-            model=model, api_key=credential.key, strict=config.strict_provider_keys
+            model=model,
+            api_key=credential.key,
+            strict=config.strict_provider_keys,
+            # Web search is research_websearch's alone (#669): every other
+            # class routed through OpenRouter must not pay for search.
+            web_search=capability is CapabilityClass.RESEARCH_WEBSEARCH,
         )
         return UsageTrackingProvider(openrouter, config, capability, credential.payer)
     if provider == "recorded":
