@@ -3,6 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -13,6 +14,7 @@ from wingman.infrastructure.storage import Storage
 from wingman.infrastructure.telemetry import (
     count_events,
     is_enabled,
+    is_loop_operation,
     iter_events,
     list_events,
     record_event,
@@ -150,3 +152,240 @@ def test_harvest_transcript(workspace: Path, tmp_path: Path) -> None:
     assert events["wingman-mcp-call"]["payload"]["tool"] == "mcp__wingman__people_pov"
     with pytest.raises(IngestError, match="does not exist"):
         harvest_transcript(tmp_path / "missing.jsonl", config)
+
+
+@pytest.mark.parametrize(
+    "tool,inputs",
+    [
+        ("mcp__wingman__loop_answer", {"answer": "PRIVATE DRAFT", "confirmation": "PRIVATE TOKEN"}),
+        ("Bash", {"command": "uv run wingman loop answer id --answer 'PRIVATE DRAFT'"}),
+        ("Bash", {"command": "uv run 'wingman' 'loop' answer id --confirmation 'PRIVATE TOKEN'"}),
+    ],
+)
+def test_harvest_loop_transcript_keeps_only_metadata(
+    workspace: Path, tmp_path: Path, tool: str, inputs: dict[str, str]
+) -> None:
+    config = load_config()
+    set_enabled(config, True)
+    # The user's answer can precede the loop call. The preview can be plain
+    # assistant text, and unrelated tool inputs can repeat sensitive words.
+    lines = [
+        {
+            "type": "user",
+            "timestamp": "2026-11-11T20:00:00Z",
+            "message": {"content": "PRIVATE USER WORDS"},
+        },
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {"type": "text", "text": "PRIVATE PREVIEW"},
+                    {
+                        "type": "tool_use",
+                        "name": "mcp__wingman__people_pov",
+                        "input": {"name": "PRIVATE REPEATED WORDS"},
+                    },
+                    {"type": "tool_use", "name": tool, "input": inputs},
+                ]
+            },
+        },
+        {"type": "user", "message": {"content": "PRIVATE DECLINED ANSWER"}},
+    ]
+    path = tmp_path / "loop-session.jsonl"
+    path.write_text("\n".join(json.dumps(line) for line in lines))
+    report = harvest_transcript(path, config)
+    events = list_events(config)
+    assert "PRIVATE" not in json.dumps(events)
+    assert report.content_withheld
+    assert report.imported == 5
+    assert {e["name"] for e in events} >= {"user-message", "assistant-message", "wingman-mcp-call"}
+    assert any(e["ts"] == "2026-11-11T20:00:00Z" for e in events)
+    # The harvester must not edit the user's original chat archive.
+    assert "PRIVATE USER WORDS" in path.read_text()
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        # Card and preview shapes, as a wrapper script would print them.
+        {"loop_id": "goals-friction", "loop_version": "0.3.0", "loop_hash": "abc"},
+        {"status": "confirm_required", "preview": [{"loop_hash": "abc", "text": "PRIVATE"}]},
+        {"loops": [], "invalid_loops": []},
+    ],
+)
+def test_harvest_withholds_transcript_with_loop_metadata_in_tool_result(
+    workspace: Path, tmp_path: Path, result: dict
+) -> None:
+    config = load_config()
+    set_enabled(config, True)
+    lines = [
+        {"type": "user", "message": {"content": "PRIVATE USER WORDS"}},
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {"type": "tool_use", "name": "Bash", "input": {"command": "./pilot.sh"}}
+                ]
+            },
+        },
+        {
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "content": json.dumps(result)}]},
+        },
+        {"type": "assistant", "message": {"content": "PRIVATE ECHO"}},
+    ]
+    path = tmp_path / "wrapper-session.jsonl"
+    path.write_text("\n".join(json.dumps(line) for line in lines))
+    report = harvest_transcript(path, config)
+    assert report.content_withheld
+    assert "PRIVATE" not in json.dumps(list_events(config))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "true;wingman loop answer id --answer PRIVATE",
+        "true&&'wingman' 'loop' answer id --answer PRIVATE",
+        "true;'wingman' 'loop' answer id --answer PRIVATE",
+        "(wingman loop answer id --answer PRIVATE)",
+        "echo `wingman loop answer id --answer PRIVATE`",
+        "bash -c 'true;wingman loop answer id --answer PRIVATE'",
+        "python -m wingman.cli.main loop answer id --answer PRIVATE",
+        "uv run python -m 'wingman.cli.main' 'loop' answer id --answer PRIVATE",
+    ],
+)
+def test_loop_commands_are_detected_across_shell_forms(workspace: Path, command: str) -> None:
+    config = load_config()
+    set_enabled(config, True)
+    assert record_event(config, "transcript", "wingman-cli-invocation", {"command": command})
+    assert "PRIVATE" not in json.dumps(list_events(config))
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["wingman status; echo loop", "my-wingman loop", "python -m wingman.cli.main status"],
+)
+def test_non_loop_commands_are_not_flagged(command: str) -> None:
+    assert not is_loop_operation(command=command)
+
+
+@pytest.mark.parametrize(
+    "name,payload",
+    [
+        ("wingman-mcp-call", {"tool": "mcp__wingman__loop_answer", "input": {"answer": "PRIVATE"}}),
+        ("wingman-cli-invocation", {"command": "wingman loop answer id --answer PRIVATE"}),
+    ],
+)
+def test_wrapped_loop_events_are_redacted_at_the_journal_boundary(
+    workspace: Path, name: str, payload: dict
+) -> None:
+    config = load_config()
+    set_enabled(config, True)
+    assert record_event(config, "transcript", name, payload)
+    assert "PRIVATE" not in json.dumps(list_events(config))
+
+
+def test_end_of_options_cli_invocations_are_redacted(workspace: Path) -> None:
+    # `wingman -- loop answer ...` journals under the name "--", not "loop".
+    assert redact_argv(["--", "loop", "answer", "id", "--answer", "PRIVATE"]) == [
+        "--",
+        "loop",
+        "[loop answers and confirmation tokens withheld]",
+    ]
+    assert redact_argv(["--", "keys", "set", "anthropic", "--value", "sk-secret"]) == [
+        "--",
+        "keys",
+        "set",
+        "anthropic",
+        "[value withheld]",
+    ]
+    assert is_loop_operation(command="wingman -- loop answer id --answer PRIVATE")
+    assert is_loop_operation(command="python -m wingman.cli.main -- loop answer id")
+    assert not is_loop_operation(command="wingman -- status")
+    config = load_config()
+    set_enabled(config, True)
+    assert record_event(
+        config,
+        "cli",
+        "--",
+        {"argv": ["--", "loop", "answer", "id", "--confirmation", "PRIVATE TOKEN"]},
+    )
+    assert "PRIVATE" not in json.dumps(list_events(config))
+
+
+def test_harvest_never_reads_past_the_scanned_prefix(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A final record completed after the scan must not enter the import.
+
+    The writer completes the unterminated last line — adding a loop marker —
+    at the moment the harvester rewinds for its second pass. The import is
+    bound to the exact prefix that was scanned: the incomplete record is
+    skipped, and the preceding ordinary message keeps the behaviour the scan
+    decided on (no loop activity was present in what was inspected).
+    """
+    config = load_config()
+    set_enabled(config, True)
+    path = tmp_path / "growing-session.jsonl"
+    ordinary = {
+        "type": "user",
+        "timestamp": "2026-12-01T20:00:00Z",
+        "message": {"content": "ordinary user words"},
+    }
+    incomplete = '{"type":"assistant","message":{"content":"PRIVATE LOOP ANSWER'
+    path.write_text(json.dumps(ordinary) + "\n" + incomplete)
+
+    real_open = Path.open
+    appended = False
+
+    class AppendOnSeek:
+        def __init__(self, handle: object) -> None:
+            self._handle = handle
+
+        def __enter__(self) -> Self:
+            self._handle.__enter__()  # type: ignore[attr-defined]
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self._handle.__exit__(*exc)  # type: ignore[attr-defined]
+
+        def __iter__(self) -> Self:
+            return self
+
+        def __next__(self) -> object:
+            return next(self._handle)  # type: ignore[arg-type]
+
+        def seek(self, *args: object) -> object:
+            nonlocal appended
+            if not appended:
+                appended = True
+                with real_open(path, "a", encoding="utf-8") as writer:
+                    writer.write(' loop_answer"}}\n')
+            return self._handle.seek(*args)  # type: ignore[attr-defined]
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._handle, name)
+
+    def open_with_writer(self: Path, *args: object, **kwargs: object) -> object:
+        handle = real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+        return AppendOnSeek(handle) if self == path else handle
+
+    monkeypatch.setattr(Path, "open", open_with_writer)
+    report = harvest_transcript(path, config)
+    events = list_events(config)
+    assert not report.content_withheld
+    assert report.skipped_lines == 1
+    assert "PRIVATE" not in json.dumps(events)
+    assert any(e["payload"].get("text") == "ordinary user words" for e in events)
+
+
+def test_harvest_skips_a_record_split_mid_character(workspace: Path, tmp_path: Path) -> None:
+    config = load_config()
+    set_enabled(config, True)
+    path = tmp_path / "split-session.jsonl"
+    ordinary = {"type": "user", "message": {"content": "ordinary user words"}}
+    # Unterminated final record ending inside a multi-byte character.
+    path.write_bytes(json.dumps(ordinary).encode() + b"\n" + b'{"type":"assistant","x":"\xf0\x9f')
+    report = harvest_transcript(path, config)
+    assert report.skipped_lines == 1
+    assert any(e["payload"].get("text") == "ordinary user words" for e in list_events(config))
