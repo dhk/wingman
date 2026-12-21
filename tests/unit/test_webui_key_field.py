@@ -67,3 +67,17 @@ def test_funded_fallback_says_the_shared_key_is_in_use_and_can_be_overridden():
     html = _key_field("anthropic", "ANTHROPIC_API_KEY", "global file (funded)")
     assert "funded" in html
     assert "set your own here" in html
+
+
+def test_keys_panel_never_asks_for_the_operator_github_key(tmp_path):
+    """#666: the GitHub key is operator-provisioned (RFC-047); a tenant is
+    never asked for one. The panel used to render a field for every
+    KNOWN_KEYS entry, including github — pure onboarding friction, and the
+    submit handler never even stored it."""
+    from wingman.webui import _keys_panel
+
+    html = _keys_panel(_config(tmp_path, strict=True, funded=True))
+    assert 'name="github"' not in html
+    assert "Github key" not in html
+    # The metered keys a user may actually supply stay.
+    assert 'name="anthropic"' in html
