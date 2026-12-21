@@ -209,8 +209,9 @@ def log_interaction(
     per source record) the moment the same short note was logged twice.
     """
     person = _resolve_person(name, storage)
-    note = " ".join(note.split())
-    if not note:
+    # Verbatim: strip() only detects an empty note; a confirmed note is
+    # stored exactly as written, line breaks and repeated spaces included.
+    if not note.strip():
         raise IngestError("the note is empty — nothing was logged.")
     source_url = source_url.strip()
     tier_line = f"Evidence: {evidence_tier.value}\n"
