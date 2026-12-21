@@ -115,7 +115,9 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `objective review` | `relationship_objective` |  |
 | cli | `objective save` | `relationship_objective` |  |
 | cli | `objective show` | `relationship_objective` |  |
+| cli | `opportunities history` | `opportunity_update` |  |
 | cli | `opportunities list` | `opportunities_list` |  |
+| cli | `opportunities update` | `opportunity_update` |  |
 | cli | `overnight` | `overnight` |  |
 | cli | `pack` | `pack` |  |
 | cli | `people add` | `people_add` |  |
@@ -158,6 +160,11 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `search` | `search` |  |
 | cli | `setup-guide` | `setup_guide` |  |
 | cli | `status` | `status` |  |
+| cli | `subjects add` | `subjects` |  |
+| cli | `subjects list` | `subjects` |  |
+| cli | `subjects show` | `subjects` |  |
+| cli | `subjects target` | `subjects` |  |
+| cli | `subjects untarget` | `subjects` |  |
 | cli | `sync` | `sync` |  |
 | cli | `telemetry export` |  | Deliberately local telemetry-file export; no remotely readable private transcript archive. |
 | cli | `telemetry harvest-transcript` |  | Deliberately local transcript-file access and privacy boundary. |
@@ -179,6 +186,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `tenant oauth-invites` | `tenant_admin` | Super-user-gated MCP twin (#658); ordinary and merely privileged tenants are refused. |
 | cli | `tenant oauth-pending` | `tenant_admin` | Super-user-gated MCP twin (#658); ordinary and merely privileged tenants are refused. |
 | cli | `tenant overnight` |  | Deliberately local operator administration across tenants; tenant tools cannot grant this authority. |
+| cli | `tenant provision-openrouter-key` |  | Deliberately local operator administration: the OpenRouter management key lives in the operator's shell only (RFC-088); tenant tools cannot mint keys. |
 | cli | `tenant reload` |  | Deliberately local operator administration across tenants; tenant tools cannot grant this authority. |
 | cli | `tenant rotate-token` |  | Deliberately local operator administration across tenants; tenant tools cannot grant this authority. |
 | cli | `tenant url` | `tenant_url` |  |
@@ -246,6 +254,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `my_urls` | `mcp url` |  |
 | mcp | `my_values` | `values` |  |
 | mcp | `opportunities_list` | `opportunities list` |  |
+| mcp | `opportunity_update` | `opportunities history`, `opportunities update` |  |
 | mcp | `overnight` | `overnight` |  |
 | mcp | `pack` | `pack` |  |
 | mcp | `people_add` | `people add` |  |
@@ -276,6 +285,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `search` | `search` |  |
 | mcp | `setup_guide` | `setup-guide` |  |
 | mcp | `status` | `status` |  |
+| mcp | `subjects` | `subjects add`, `subjects list`, `subjects show`, `subjects target`, `subjects untarget` |  |
 | mcp | `sync` | `sync` |  |
 | mcp | `telemetry` | `telemetry show`, `telemetry status`, `telemetry summary` |  |
 | mcp | `tenant_admin` | `tenant oauth-invite`, `tenant oauth-invite-revoke`, `tenant oauth-invites`, `tenant oauth-pending` | Super-user only (`super_user_refusal`, #658): lists, reserves and revokes invites with preview/confirm; `approve` previews then admits via the optional root helper (RFC-086), else prints the `tenant oauth-approve` command. Never writes the registry itself. |

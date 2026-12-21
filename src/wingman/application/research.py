@@ -39,6 +39,7 @@ from wingman.domain import SourceRecord
 from wingman.domain.person import ExternalDocument
 from wingman.domain.research import CompanySource, ResearchSnapshot
 from wingman.domain.source_record import derive_document_key
+from wingman.domain.subject import SubjectKind, SubjectRef
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.fetch import FetchError, fetch_url
 from wingman.infrastructure.logs import get_logger
@@ -275,13 +276,28 @@ def source_duplicates(sources: list[CompanySource], storage: Storage) -> dict[st
 
 def rename_company(old_name: str, new_name: str, storage: Storage) -> tuple[int, int]:
     """Re-key a company's sources, research snapshots, POV card, watchlist
-    memberships, AND every person attributed to it (#63 — Person.company is the
-    field attribution actually joins on). Returns (sources moved, people moved)."""
+    memberships, its RFC-089 subject timeline/objective/links/content
+    targets, AND every person attributed to it (#63 — Person.company is the
+    field attribution actually joins on). Returns (sources moved, people moved).
+
+    If both names already carry a subject objective the rename is refused
+    before anything moves: merging two objectives would silently lose one."""
     old_key = _resolve_company(old_name)
     new_key = _resolve_company(new_name)
     if old_key == new_key:
         raise IngestError("new name normalizes to the same company — nothing to rename.")
+    old_ref = SubjectRef(kind=SubjectKind.COMPANY, subject_id=old_key, label=old_name.strip())
+    new_ref = SubjectRef(kind=SubjectKind.COMPANY, subject_id=new_key, label=new_name.strip())
+    if (
+        storage.get_subject_objective(old_ref) is not None
+        and storage.get_subject_objective(new_ref) is not None
+    ):
+        raise IngestError(
+            f"both {old_name.strip()!r} and {new_name.strip()!r} have a subject "
+            "objective — resolve one first; nothing was renamed."
+        )
     moved = storage.move_company_sources(old_key, new_key, new_name.strip())
+    storage.move_company_subject_refs(old_key, new_key, new_name.strip())
     storage.move_pov_card(company_card_id(old_key), company_card_id(new_key))
     # The open-web deep dive (#350) is keyed by company too — left behind, it
     # would be unreachable under the new name and still returned under the old.
@@ -313,10 +329,12 @@ def rename_company(old_name: str, new_name: str, storage: Storage) -> tuple[int,
 
 def delete_company(name: str, storage: Storage) -> tuple[bool, list[str]]:
     """Delete a company's approved sources, research snapshots, POV card, open-web
-    deep dive, and any watchlist memberships under this exact name — and clear Person.company on
+    deep dive, any watchlist memberships under this exact name, and its RFC-089
+    subject timeline/objective/links/content targets — and clear Person.company on
     everyone attributed to it, so the delete is actually complete (#64).
     Returns (whether anything existed, names of people whose company was cleared)."""
     key = _resolve_company(name)
+    removed_subject_refs = storage.delete_company_subject_refs(key)
     removed_sources = storage.delete_company_sources(key) > 0
     removed_card = storage.delete_pov_card(company_card_id(key))
     removed_dossier = storage.delete_company_dossier(key)
@@ -329,7 +347,12 @@ def delete_company(name: str, storage: Storage) -> tuple[bool, list[str]]:
             storage.update_person(person.model_copy(update={"company": None}))
             cleared.append(person.name)
     existed = (
-        removed_sources or removed_card or removed_dossier or removed_watchlist or removed_anchor
+        removed_sources
+        or removed_card
+        or removed_dossier
+        or removed_watchlist
+        or removed_anchor
+        or removed_subject_refs
     )
     return existed or bool(cleared), cleared
 
