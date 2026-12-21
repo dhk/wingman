@@ -1653,6 +1653,22 @@ even though every server-side check (file contents, ownership, a direct
 `wingman keys test` run as the exact account and data dir the server
 uses) confirmed the key was correct and readable the whole time.
 
+### Spend threshold digest
+
+Per-user OpenRouter keys carry a hard credit limit (RFC-088); the soft
+signal is the threshold report (#667):
+
+```bash
+wg usage --all-tenants --threshold-usd 5 --period-days 30
+```
+
+It lists only tenants whose priced spend in the window reached the
+threshold, with the multiple crossed and a capability breakdown, plus a
+"cannot tell" section for unpriced usage. Nothing is cut off and no user
+is warned — follow-up is the operator's call. Run it from a systemd timer
+or cron (daily or weekly) and read the output wherever operator mail
+already goes; the threshold and window are arguments, not code.
+
 ### Finding a key that has expired
 
 An expired key on a shared box is rarely mysterious once you can see the

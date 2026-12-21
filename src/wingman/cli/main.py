@@ -77,6 +77,7 @@ from wingman.application.model_usage import (
     funded_ranking,
     render_tenant_usage,
     render_workspace_usage,
+    threshold_report,
 )
 from wingman.application.news import STALE_AFTER_DAYS, fetch_person_news
 from wingman.application.outreach import build_outreach_brief, render_outreach_brief
@@ -1434,6 +1435,15 @@ def usage(
     all_tenants: bool = typer.Option(
         False, "--all-tenants", help="Operator-only rollup across registered tenants."
     ),
+    threshold_usd: float | None = typer.Option(
+        None,
+        "--threshold-usd",
+        help="With --all-tenants: report only tenants whose priced spend in the "
+        "period reached this many dollars (#667). Run it on a timer for a digest.",
+    ),
+    period_days: int = typer.Option(
+        30, "--period-days", min=1, help="Threshold-report window, in days."
+    ),
 ) -> None:
     """Show raw model-call counts and read-time cost estimates."""
     config = load_config()
@@ -1465,6 +1475,23 @@ def usage(
         typer.echo(
             f"All-tenant model usage: no tenants are registered in {registry_path} ({state})."
         )
+        return
+    if threshold_usd is not None:
+        from decimal import Decimal
+
+        report, unreadable = threshold_report(
+            tenants,
+            threshold_usd=Decimal(str(threshold_usd)),
+            period_days=period_days,
+            limit=limit,
+        )
+        typer.echo(report)
+        if unreadable:
+            typer.echo(
+                "Some tenant workspace(s) could not be read; the digest above is partial.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
         return
     typer.echo(funded_ranking(tenants, limit))
     failures = 0
