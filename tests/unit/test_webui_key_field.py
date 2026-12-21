@@ -97,3 +97,15 @@ def test_keys_panel_keeps_anthropic_field_for_anthropic_workspace(tmp_path):
     assert 'name="openrouter"' in html
     assert 'name="voyage"' not in html
     assert 'name="github"' not in html
+def test_keys_panel_never_asks_for_the_operator_github_key(tmp_path):
+    """#666: the GitHub key is operator-provisioned (RFC-047); a tenant is
+    never asked for one. The panel used to render a field for every
+    KNOWN_KEYS entry, including github — pure onboarding friction, and the
+    submit handler never even stored it."""
+    from wingman.webui import _keys_panel
+
+    html = _keys_panel(_config(tmp_path, strict=True, funded=True))
+    assert 'name="github"' not in html
+    assert "Github key" not in html
+    # The one key onboarding asks for (#669) stays.
+    assert 'name="openrouter"' in html

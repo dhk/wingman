@@ -784,6 +784,13 @@ def _restart_panel() -> str:
     )
 
 
+# Keys a user is never asked to supply (#666). The GitHub key is one shared
+# operator-provisioned PAT for filing feature requests (RFC-047); resolution
+# ('feature_request._resolve_github_key') is unchanged — it is simply not
+# surfaced here, where it read as one more credential onboarding demanded.
+_OPERATOR_ONLY_KEYS = frozenset({"github"})
+
+
 def _keys_panel(config: Config, step: str = "", *, csrf_token: str = "") -> str:
     lead = (
         f'<span class="stepno">{_e(step)}</span>'
@@ -801,7 +808,7 @@ def _keys_panel(config: Config, step: str = "", *, csrf_token: str = "") -> str:
     fields = "".join(
         _key_field(short, env_var, source)
         for short, env_var, source in key_status_rows(config.data_dir, config)
-        if short in wanted
+        if short in wanted and short not in _OPERATOR_ONLY_KEYS
     )
     csrf = f'<input type="hidden" name="_csrf" value="{_e(csrf_token)}">' if csrf_token else ""
     return (
