@@ -1823,3 +1823,21 @@ call and unrelated tool arguments that might repeat an answer. Wrapped MCP/CLI
 loop events are also redacted at the journal write boundary. This is a
 conservative import rule, not encryption of chat archives; existing harvested
 events and the host's original conversation files are not rewritten.
+
+## RFC-092: Nightly redeploy of the shared process (#150) — Durable decision
+
+**Problem.** The shared process changed only when an operator redeployed it
+by hand, and ran three weeks behind `main` before anyone noticed. #617
+retired the per-account sweep, so nothing updates anything on a schedule.
+
+**Decision.** A system timer redeploys the shared process nightly, only when
+the commit `/health` reports differs from the head of `main`. It reuses
+`wingman-redeploy-shared.sh` unchanged. Deploy-on-merge stays rejected: a
+restart interrupts every tenant, so it happens at most once a night.
+The timer pulls from the host; CI gets no SSH access.
+
+**Trade-offs.** Merging to `main` now ships to tenants unattended. There is
+no automatic rollback: a build that fails its health check leaves the unit
+failed and the service down until an operator acts. The root job runs
+root-owned copies of the scripts, which are refreshed only by re-running the
+installer. The application code it installs still runs as the service account.
