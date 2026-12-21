@@ -1743,6 +1743,16 @@ DB. The same CLI --all-tenants gate applies. This grants no provisioning authori
 
 **Alternatives.** *Drop the funded check from the claim* (rejected: a hand edit or a wrong slug would hand funding to a claim nobody chose it for). *Trust the invite record and set the flag at claim time* (rejected: the service cannot write the registry, and should not).
 
+## RFC-088: All LLM access through OpenRouter, one provisioned key per user (#669) — Durable decision
+
+**Decision.** Every LLM capability class routes through OpenRouter by default (`anthropic/`-prefixed models in the default `models.toml`); one key covers extract, synthesize, reason, critic, and research. The web-search plugin is enabled for `research_websearch` only. Onboarding asks for exactly one key — OpenRouter — and funded tenants get a per-user key minted by the operator (`tenant provision-openrouter-key`, explicit dollar limit, management key in the operator's shell only), stored in the tenant's workspace keys file. Voyage embeddings stay operator-funded and shared; the GitHub issues key stays operator-provisioned (#666). Neither is a user ask.
+
+**Why.** Four key fields at onboarding stalled a funded invitee who needed to supply none of them. OpenRouter can do everything the Anthropic key did, plus web search; the reverse is not true. Per-user provisioned keys give a hard spend ceiling enforced by OpenRouter, attribution, and revocation that does not take every tenant down — which is what makes a contribution-at-signup model safe, with threshold reporting (#667) as the soft signal.
+
+**What still holds.** Tenant isolation (RFC-048): a provisioned key lives in that tenant's workspace file and outranks funded fallback; BYOK still wins. The Anthropic provider remains as a dormant fallback for workspaces whose `models.toml` names it; availability checks follow the configured provider rather than assuming Anthropic. Existing workspaces are not migrated by this decision.
+
+**Not decided here.** Automatic minting at approval/signup, revocation on tenant removal, contribution collection, and per-user limit amounts — the operator chooses limits explicitly until usage data (#667) says otherwise.
+
 ## RFC-089: Relationships beyond people — companies, opportunities, initiatives and content (#647; extends RFC-037, RFC-073, RFC-076) — Durable decision
 
 **Decision.** A log entry and an objective can belong to any of five subject kinds: `person`, `company`, `opportunity`, `initiative` or `content`. A `SubjectRef` names one by kind and stable id. `relationship_log` and `relationship_objective` (MCP) and `wingman log` / `wingman objective` (CLI) take a subject kind, defaulting to `person`. A log entry can also link to further subjects (`links=['company:Sage', 'initiative:AI-leadership practice']`, CLI `--link`), and it then appears in each linked subject's timeline: one event, logged once, in every history it concerns. A new `subjects` tool and `wingman subjects` group add initiatives and content pieces, show any subject (its objective, its content links and its whole timeline) and aim a content piece at a person or company, readable from both sides.

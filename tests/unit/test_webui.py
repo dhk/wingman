@@ -264,8 +264,7 @@ def test_key_form_validates_before_storing(
 ) -> None:
     http, token = client
     config = load_config()
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("VOYAGE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     calls: list[tuple[str, str]] = []
 
     def good(value: str) -> None:
@@ -275,21 +274,24 @@ def test_key_form_validates_before_storing(
         calls.append(("bad", value))
         return "rejected the key (authentication failed)."
 
-    monkeypatch.setitem(webui_module.VALIDATORS, "anthropic", good)
-    monkeypatch.setitem(webui_module.VALIDATORS, "voyage", bad)
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", good)
 
     page = http.get(f"/ui/{token}/").text
     assert "API keys" in page and "not set" in page
 
-    response = http.post(f"/ui/{token}/keys", data={"anthropic": "sk-ant-good", "voyage": "pa-bad"})
+    response = http.post(f"/ui/{token}/keys", data={"openrouter": "sk-or-good"})
     assert response.status_code == 200
-    assert "anthropic: verified and live now." in response.text
-    assert "voyage: rejected the key" in response.text and "Nothing was stored" in response.text
+    assert "openrouter: verified and live now." in response.text
+
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", bad)
+    rejected = http.post(f"/ui/{token}/keys", data={"openrouter": "sk-or-bad"})
+    assert "openrouter: rejected the key" in rejected.text
+    assert "Nothing was stored" in rejected.text
 
     from wingman.infrastructure.keys import read_workspace_keys, workspace_keys_path
 
     stored = read_workspace_keys(config.data_dir)
-    assert stored == {"ANTHROPIC_API_KEY": "sk-ant-good"}  # only the verified key
+    assert stored == {"OPENROUTER_API_KEY": "sk-or-good"}  # only the verified key
     assert (workspace_keys_path(config.data_dir).stat().st_mode & 0o777) == 0o600
     import os
 
@@ -299,12 +301,12 @@ def test_key_form_validates_before_storing(
     # shared multi-tenant process would leak one tenant's key to every
     # other tenant) — "live immediately" instead means the next resolution
     # reads the workspace file fresh, with no process-wide side effect.
-    assert "ANTHROPIC_API_KEY" not in os.environ
-    assert resolve_provider_key("ANTHROPIC_API_KEY", config.data_dir) == "sk-ant-good"
+    assert "OPENROUTER_API_KEY" not in os.environ
+    assert resolve_provider_key("OPENROUTER_API_KEY", config.data_dir) == "sk-or-good"
 
     empty = http.post(f"/ui/{token}/keys", data={})
     assert "No key was entered" in empty.text
-    assert http.post("/ui/nope/keys", data={"anthropic": "x"}).status_code == 404
+    assert http.post("/ui/nope/keys", data={"openrouter": "x"}).status_code == 404
 
 
 def test_a_submitted_key_takes_precedence_over_the_environment(
@@ -316,16 +318,16 @@ def test_a_submitted_key_takes_precedence_over_the_environment(
     from wingman.infrastructure.keys import resolve_provider_key
 
     http, token = client
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-from-env")
-    monkeypatch.setitem(webui_module.VALIDATORS, "anthropic", lambda value: None)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-from-env")
+    monkeypatch.setitem(webui_module.VALIDATORS, "openrouter", lambda value: None)
 
-    response = http.post(f"/ui/{token}/keys", data={"anthropic": "sk-ant-newer"})
+    response = http.post(f"/ui/{token}/keys", data={"openrouter": "sk-or-newer"})
 
     assert "environment variable wins" not in response.text
     import os
 
-    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-from-env"  # env untouched
-    assert resolve_provider_key("ANTHROPIC_API_KEY", load_config().data_dir) == "sk-ant-newer"
+    assert os.environ["OPENROUTER_API_KEY"] == "sk-or-from-env"  # env untouched
+    assert resolve_provider_key("OPENROUTER_API_KEY", load_config().data_dir) == "sk-or-newer"
 
 
 def test_restart_route_rejects_a_wrong_token(client: tuple[TestClient, str]) -> None:

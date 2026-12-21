@@ -1108,8 +1108,8 @@ again). No refresh token is requested or stored.
 
 The setup page accepts API keys only through its CSRF-protected browser form;
 keys never pass through the MCP/model conversation and are never echoed back.
-For an unfunded BYOK tenant, CV upload stays unavailable until an Anthropic key
-has been verified and stored in that tenant's owner-only `keys.env`. A direct
+For an unfunded BYOK tenant, CV upload stays unavailable until an OpenRouter key
+(RFC-088; an Anthropic key for a workspace still routing there) has been verified and stored in that tenant's owner-only `keys.env`. A direct
 upload attempt before that point is refused before reading or storing the file,
 and explicitly reports that no model call was made. Existing capability-token
 UI and MCP routes remain available for existing tenants during migration; the
@@ -1652,6 +1652,22 @@ live migrating dhk's own account: a key added to a running tenant's
 even though every server-side check (file contents, ownership, a direct
 `wingman keys test` run as the exact account and data dir the server
 uses) confirmed the key was correct and readable the whole time.
+
+### Spend threshold digest
+
+Per-user OpenRouter keys carry a hard credit limit (RFC-088); the soft
+signal is the threshold report (#667):
+
+```bash
+wg usage --all-tenants --threshold-usd 5 --period-days 30
+```
+
+It lists only tenants whose priced spend in the window reached the
+threshold, with the multiple crossed and a capability breakdown, plus a
+"cannot tell" section for unpriced usage. Nothing is cut off and no user
+is warned — follow-up is the operator's call. Run it from a systemd timer
+or cron (daily or weekly) and read the output wherever operator mail
+already goes; the threshold and window are arguments, not code.
 
 ### Finding a key that has expired
 
