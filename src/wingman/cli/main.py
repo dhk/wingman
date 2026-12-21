@@ -218,7 +218,7 @@ from wingman.providers.router import (
     ModelConfigError,
     get_embedding_provider,
     get_provider,
-    metered_key,
+    inference_key,
     model_rejection,
 )
 from wingman.providers.usage import UsageTrackingEmbeddingProvider
@@ -1412,7 +1412,7 @@ def status() -> None:
     # healthy while every model-backed command fails (#514). The MCP 'status'
     # tool says the same thing in the same case, through the same predicate;
     # the remedy differs because whoever reads this has a shell.
-    if metered_key(config, "anthropic") is None:
+    if inference_key(config) is None:
         typer.echo(
             "Model calls: UNAVAILABLE — no model key for this workspace, so values, "
             "assessments, briefs and every other model-backed step will fail. Everything "
@@ -5725,6 +5725,111 @@ def tenant_rotate_token_cmd(
         connector_name=f"wingman-{slug}" if connector_name is None else connector_name,
     ):
         typer.echo(line)
+
+
+@tenant_app.command("provision-openrouter-key")
+def tenant_provision_openrouter_key_cmd(
+    slug: str = typer.Argument(..., help="The tenant's slug in the registry."),
+    limit_usd: float = typer.Option(
+        ...,
+        "--limit-usd",
+        help="Credit limit for the minted key, in dollars. Required: "
+        "there is no default spend allowance.",
+    ),
+    limit_reset: str = typer.Option(
+        "monthly", "--limit-reset", help="daily, weekly, monthly, or none (lifetime cap)."
+    ),
+    replace: bool = typer.Option(
+        False, "--replace", help="Mint even if the workspace already holds an OpenRouter key."
+    ),
+    apply_changes: bool = typer.Option(
+        False,
+        "--apply",
+        help="Actually mint the key. Without it, preview only (dry-run "
+        "default for external writes, AGENTS.md).",
+    ),
+    registry: Path | None = typer.Option(
+        None,
+        "--registry",
+        help="Tenant registry path (default: WINGMAN_TENANT_REGISTRY host setting).",
+    ),
+) -> None:
+    """Mint a capped per-user OpenRouter key for one tenant (#669).
+
+    Needs OPENROUTER_MANAGEMENT_KEY in the operator's environment — a
+    management key, not an inference key. The minted secret goes straight
+    into the tenant's workspace keys file (0600) and is never printed;
+    the key hash is, so the operator can find it in OpenRouter later.
+    Refuses to overwrite an existing workspace OpenRouter key without
+    --replace, so a BYOK tenant is never silently switched to billing
+    the operator.
+
+    Dry-run by default: previews the exact effect and mints nothing
+    until --apply confirms it (AGENTS.md: external writes default to
+    dry-run, external actions require exact-effect confirmation).
+    """
+    configure_logging()
+    import os
+
+    from wingman.infrastructure.keys import read_workspace_keys, store_workspace_key
+    from wingman.infrastructure.openrouter_provisioning import ProvisioningError, mint_key
+
+    if limit_reset not in ("daily", "weekly", "monthly", "none"):
+        typer.echo("--limit-reset must be daily, weekly, monthly, or none.", err=True)
+        raise typer.Exit(code=1)
+
+    tenant, _registry_path = _load_tenant_or_exit(slug, registry)
+    existing = read_workspace_keys(tenant.data_dir).get("OPENROUTER_API_KEY", "").strip()
+    if existing and not replace:
+        typer.echo(
+            f"Tenant {slug!r} already holds an OpenRouter key in its workspace file. "
+            "Nothing minted. Pass --replace to mint a new one over it.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    reset_preview = (
+        "lifetime cap, no reset" if limit_reset == "none" else f"resetting {limit_reset}"
+    )
+    replacement = (
+        "replacing the OpenRouter key already in its workspace file"
+        if existing
+        else "stored in its workspace keys file (0600), secret never printed"
+    )
+    typer.echo(
+        f"Would mint an OpenRouter key named 'wingman-{slug}' for tenant {slug!r}: "
+        f"limit ${limit_usd:.2f}, {reset_preview}; {replacement}."
+    )
+    if not apply_changes:
+        typer.echo("Dry run: nothing minted. Re-run with --apply to create the key.")
+        return
+    management_key = os.environ.get("OPENROUTER_MANAGEMENT_KEY", "").strip()
+    if not management_key:
+        typer.echo(
+            "OPENROUTER_MANAGEMENT_KEY is not set. Create a management key in "
+            "OpenRouter (Settings -> Management keys) and export it in this shell only. "
+            "Nothing minted.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    try:
+        provisioned = mint_key(
+            management_key,
+            name=f"wingman-{slug}",
+            limit_usd=limit_usd,
+            limit_reset=None if limit_reset == "none" else limit_reset,
+        )
+    except ProvisioningError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    store_workspace_key(tenant.data_dir, "openrouter", provisioned.key)
+    reset = "" if limit_reset == "none" else f", resetting {limit_reset}"
+    typer.echo(
+        f"Provisioned OpenRouter key for {slug!r}: hash {provisioned.key_hash}, "
+        f"limit ${limit_usd:.2f}{reset}. Stored in the workspace keys file; "
+        "the secret was not printed."
+    )
 
 
 @tenant_app.command("form")

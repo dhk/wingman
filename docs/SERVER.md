@@ -1108,8 +1108,8 @@ again). No refresh token is requested or stored.
 
 The setup page accepts API keys only through its CSRF-protected browser form;
 keys never pass through the MCP/model conversation and are never echoed back.
-For an unfunded BYOK tenant, CV upload stays unavailable until an Anthropic key
-has been verified and stored in that tenant's owner-only `keys.env`. A direct
+For an unfunded BYOK tenant, CV upload stays unavailable until an OpenRouter key
+(RFC-088; an Anthropic key for a workspace still routing there) has been verified and stored in that tenant's owner-only `keys.env`. A direct
 upload attempt before that point is refused before reading or storing the file,
 and explicitly reports that no model call was made. Existing capability-token
 UI and MCP routes remain available for existing tenants during migration; the

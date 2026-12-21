@@ -215,3 +215,14 @@ def test_byok_outranks_the_operators_key_for_a_funded_tenant(tmp_path: Path) -> 
 
     key = metered_key(config, "anthropic", home=tmp_path / "nohome", global_path=global_file)
     assert key == "sk-ant-tenants-own"
+
+
+def test_default_config_routes_every_llm_class_through_openrouter() -> None:
+    """#669: one OpenRouter key covers every capability class."""
+    import tomllib
+
+    data = tomllib.loads(DEFAULT_MODELS_TOML)
+    for capability in CapabilityClass:
+        entry = data["models"][capability.value]
+        assert entry["provider"] == "openrouter", capability
+        assert entry["model"].startswith("anthropic/"), capability

@@ -69,6 +69,34 @@ def test_funded_fallback_says_the_shared_key_is_in_use_and_can_be_overridden():
     assert "set your own here" in html
 
 
+def test_keys_panel_asks_for_exactly_one_key_openrouter(tmp_path):
+    """#669: onboarding asks for one key. Anthropic/Voyage/GitHub are
+    operator-side or dormant fallback, never a user ask."""
+    from wingman.webui import _keys_panel
+
+    html = _keys_panel(_config(tmp_path, strict=True, funded=True))
+    assert 'name="openrouter"' in html
+    assert "OpenRouter key" in html
+    for short in ("anthropic", "voyage", "github"):
+        assert f'name="{short}"' not in html
+
+
+def test_keys_panel_keeps_anthropic_field_for_anthropic_workspace(tmp_path):
+    """Codex #670: a pre-existing workspace still routing extraction to
+    Anthropic keeps that key editable until migrated."""
+    from wingman.webui import _keys_panel
+
+    config = _config(tmp_path, strict=True, funded=False)
+    config.models_config_path.parent.mkdir(parents=True, exist_ok=True)
+    config.models_config_path.write_text(
+        '[models.extract_fast]\nprovider = "anthropic"\nmodel = "claude-haiku-4-5"\n',
+        encoding="utf-8",
+    )
+    html = _keys_panel(config)
+    assert 'name="anthropic"' in html
+    assert 'name="openrouter"' in html
+    assert 'name="voyage"' not in html
+    assert 'name="github"' not in html
 def test_keys_panel_never_asks_for_the_operator_github_key(tmp_path):
     """#666: the GitHub key is operator-provisioned (RFC-047); a tenant is
     never asked for one. The panel used to render a field for every
@@ -79,5 +107,5 @@ def test_keys_panel_never_asks_for_the_operator_github_key(tmp_path):
     html = _keys_panel(_config(tmp_path, strict=True, funded=True))
     assert 'name="github"' not in html
     assert "Github key" not in html
-    # The metered keys a user may actually supply stay.
-    assert 'name="anthropic"' in html
+    # The one key onboarding asks for (#669) stays.
+    assert 'name="openrouter"' in html
