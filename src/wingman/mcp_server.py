@@ -216,7 +216,7 @@ from wingman.providers.router import (
     ModelConfigError,
     get_embedding_provider,
     get_provider,
-    metered_key,
+    inference_key,
     model_rejection,
 )
 from wingman.reporting.completeness import render_completeness_markdown, write_completeness
@@ -370,7 +370,7 @@ def status() -> str:
                 " (the assistant's readings — never evidence)"
             ),
         ]
-    if metered_key(config, "anthropic") is None:
+    if inference_key(config) is None:
         lines.append(
             "Model calls: UNAVAILABLE — no model key for this workspace, so values, "
             "assessments, briefs and every other model-backed step will fail. Everything "

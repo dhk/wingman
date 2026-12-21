@@ -39,7 +39,7 @@ from wingman.infrastructure.broadcast import (
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.model_health import describe
 from wingman.infrastructure.storage import Storage
-from wingman.providers.router import metered_key, model_rejection
+from wingman.providers.router import inference_key, model_rejection
 
 
 class CareerProfileCompleteness(BaseModel):
@@ -643,6 +643,6 @@ def compute_completeness(storage: Storage, config: Config) -> CompletenessReport
         opportunities=_opportunity_completeness(storage),
         operator_action=pending_operator_message(config),
         operator_question=pending_question(config, storage),
-        inference_available=metered_key(config, "anthropic") is not None and refused is None,
+        inference_available=inference_key(config) is not None and refused is None,
         inference_refused=describe(refused) if refused is not None else None,
     )

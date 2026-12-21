@@ -1,13 +1,13 @@
-"""OpenRouter adapter, web-search-grounded (RFC_WEBSEARCH pending, #222).
+"""OpenRouter adapter (#222; OpenRouter-only routing, #669).
 
-The only provider in wingman that reaches the open web. Every other
-research feature stays inside approved/named sources (RFC-015's company
-research) or user-dropped items (the heap, #113/RFC-044) — RFC-009's
-"the invocation is the consent" has always meant "the user named this
-source," not "go search the web." This provider exists to serve exactly
-one capability class (CapabilityClass.RESEARCH_WEBSEARCH), never as a
-fallback for any other — a caller that wants web-grounded results has to
-ask for this class explicitly.
+One key reaches every model Wingman routes to, so this is now the default
+provider for all capability classes. Web search is NOT part of that: the
+'web' plugin is enabled only when 'web_search=True', which the router sets
+for exactly one capability class (CapabilityClass.RESEARCH_WEBSEARCH) —
+the only class that reaches the open web rather than staying inside
+approved/named sources (RFC-015) or user-dropped items (the heap,
+#113/RFC-044). Ordinary extraction/synthesis calls must never pay for, or
+be grounded by, search results nobody asked for.
 
 Uses OpenRouter's 'web' plugin (Exa-backed), not the newer agentic
 'openrouter:web_search' tool-calling surface: a single, bounded
@@ -30,9 +30,11 @@ import json
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from wingman.infrastructure import model_health
 from wingman.providers.base import ModelRequest, ModelResponse, ProviderError
 
 _ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -70,8 +72,8 @@ def _format_sources(annotations: list[dict[str, Any]]) -> str:
 
 
 class OpenRouterProvider:
-    """Calls OpenRouter's chat completions API with the web-search plugin
-    enabled. 'strict', when True, suppresses the 'os.environ' fallback
+    """Calls OpenRouter's chat completions API, with the web-search plugin
+    enabled only when 'web_search' is set. 'strict', when True, suppresses the 'os.environ' fallback
     even when 'api_key' is empty — the same tenant-isolation shape every
     other provider in wingman uses (RFC-048): a tenant with no key of
     their own must fail loud, never silently inherit whatever key happens
@@ -86,11 +88,17 @@ class OpenRouterProvider:
         api_key: str | None = None,
         max_results: int = DEFAULT_MAX_RESULTS,
         strict: bool = False,
+        web_search: bool = False,
+        health_path: Path | None = None,
     ) -> None:
         self._model = model
         self._api_key = api_key
         self._max_results = max_results
         self._strict = strict
+        self._web_search = web_search
+        # Terminal-refusal record (#528), same contract as AnthropicProvider:
+        # written on an account-level refusal, cleared by the next success.
+        self._health_path = health_path
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         if self._strict:
@@ -100,20 +108,20 @@ class OpenRouterProvider:
         if not api_key:
             raise ProviderError(
                 f"no {_ENV_KEY} configured. Export it, set it via Manage → Keys, "
-                "or configure [models.research_websearch] to use a different provider."
+                "or ask whoever runs this Wingman to provision one."
             )
 
-        payload = json.dumps(
-            {
-                "model": self._model,
-                "messages": [
-                    {"role": "system", "content": request.system},
-                    {"role": "user", "content": request.prompt},
-                ],
-                "max_tokens": request.max_tokens,
-                "plugins": [{"id": "web", "engine": "exa", "max_results": self._max_results}],
-            }
-        ).encode("utf-8")
+        body: dict[str, Any] = {
+            "model": self._model,
+            "messages": [
+                {"role": "system", "content": request.system},
+                {"role": "user", "content": request.prompt},
+            ],
+            "max_tokens": request.max_tokens,
+        }
+        if self._web_search:
+            body["plugins"] = [{"id": "web", "engine": "exa", "max_results": self._max_results}]
+        payload = json.dumps(body).encode("utf-8")
         http_request = urllib.request.Request(
             _ENDPOINT,
             data=payload,
@@ -122,12 +130,21 @@ class OpenRouterProvider:
                 "Content-Type": "application/json",
             },
         )
+        resolved = api_key
         start = perf_counter()
         try:
             with urllib.request.urlopen(http_request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
+            if self._health_path is not None and model_health.is_terminal(exc.code, detail):
+                model_health.record_rejection(
+                    self._health_path,
+                    provider="openrouter",
+                    status_code=exc.code,
+                    message=detail or f"OpenRouter API returned {exc.code}",
+                    api_key=resolved,
+                )
             if exc.code == 401:
                 raise ProviderError("OpenRouter rejected the key (invalid or revoked)") from exc
             raise ProviderError(f"OpenRouter API returned {exc.code}: {detail}") from exc
@@ -143,6 +160,8 @@ class OpenRouterProvider:
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError(f"OpenRouter API response had an unexpected shape ({exc})") from exc
 
+        if self._health_path is not None:
+            model_health.clear_rejection(self._health_path)
         text = text.rstrip() + _format_sources(annotations)
 
         return ModelResponse(
