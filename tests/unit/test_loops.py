@@ -424,7 +424,7 @@ def test_invalid_local_draft_is_rejected_without_blocking_valid_loops(
     local.mkdir()
     (local / "broken.md").write_bytes(contents.encode("latin-1"))
     listing = list_loops(ws)
-    assert [entry["id"] for entry in listing["loops"]] == ["goals-friction"]
+    assert [entry["id"] for entry in listing["loops"]] == ["goals-friction", "values"]
     assert listing["invalid_loops"][0]["filename"] == "broken.md"
     assert listing["invalid_loops"][0]["problems"]
     assert start(ws)["card"]["id"] == "care"
@@ -439,7 +439,7 @@ def test_local_override_is_rejected_without_displacing_official_loop(ws: Config)
     local.mkdir()
     (local / "goals-friction.md").write_text((BUNDLED / "goals-friction.md").read_text())
     listing = list_loops(ws)
-    assert len(listing["loops"]) == 1
+    assert [entry["id"] for entry in listing["loops"]] == ["goals-friction", "values"]
     assert listing["loops"][0]["tier"] == "official"
     assert "shadow" in " ".join(listing["invalid_loops"][0]["problems"])
     assert start(ws)["tier"] == "official"
@@ -480,7 +480,7 @@ def test_invalid_schema_reports_field_without_echoing_card_text(ws: Config) -> N
     )
     (local / "good.md").write_text(good)
     listing = list_loops(ws)
-    assert {entry["id"] for entry in listing["loops"]} == {"goals-friction", "good"}
+    assert {entry["id"] for entry in listing["loops"]} == {"goals-friction", "values", "good"}
     assert "cards.1.explain" in " ".join(listing["invalid_loops"][0]["problems"])
     assert "PRIVATE_DRAFT_TEXT" not in json.dumps(listing["invalid_loops"])
     with Storage(ws.db_path) as storage:
@@ -693,3 +693,89 @@ def test_queued_commitment_replaces_last_committed_action(ws: Config) -> None:
     assert result["card"]["id"] == "felt"
     assert result["last_committed_action"]["text"] == "Put my materials together"
     assert start(ws)["last_committed_action"]["text"] == "Put my materials together"
+
+
+def _start_values(ws: Config, subject: str = "self") -> dict:
+    with Storage(ws.db_path) as storage:
+        return start_loop(ws, storage, "values", subject=subject)
+
+
+def _nominate(ws: Config, count: int, subtype: str, persona_id: str | None = None) -> None:
+    from wingman.application.interview import capture_interview_reaction
+
+    with Storage(ws.db_path) as storage:
+        for index in range(count):
+            capture_interview_reaction(
+                subtype,
+                f"{subtype} {index}",
+                "My own reason",
+                ws,
+                storage,
+                persona_id=persona_id,
+            )
+
+
+def test_values_loop_hands_off_without_capturing(ws: Config) -> None:
+    listing = {entry["id"]: entry for entry in list_loops(ws)["loops"]}
+    assert listing["values"]["tier"] == "official"
+    first = _start_values(ws)
+    sid = first["session_id"]
+    assert first["card"]["type"] == "handoff"
+    assert [e.get("route") for e in first["card"]["exits"]] == [None, None, "values", "reactions"]
+    assert first["values_progress"]["captured_so_far"] is None
+    assert first["values_progress"]["evidence"]["items_needed"] == 6
+    assert "next_steps" not in first["values_progress"]
+    with pytest.raises(ValueError, match="takes no answer"):
+        call(ws, sid, answer="Somebody I admire")
+    handoff = call(ws, sid, action="route", answer="values")["handoff"]
+    assert handoff["route"] == "values"
+    assert handoff["tool"] == "perspectives_start"
+    assert call(ws, sid, action="route", answer="reactions")["handoff"]["route"] == "reactions"
+    assert _start_values(ws)["card"]["id"] == "name"
+    assert not records(ws)
+
+
+def test_values_loop_reads_existing_captures_and_finishes(ws: Config) -> None:
+    _nominate(ws, 3, "values_pro")
+    sid = _start_values(ws)["session_id"]
+    progress = _start_values(ws)["values_progress"]
+    assert progress["captured_so_far"] == "3 Values nominations"
+    assert progress["evidence"] == {
+        "ready": False,
+        "items": 3,
+        "items_needed": 3,
+        "subtypes": 1,
+        "subtypes_needed": 1,
+    }
+    _nominate(ws, 3, "values_con")
+    progress = _start_values(ws)["values_progress"]
+    assert progress["evidence"]["ready"]
+    assert [step["tool"] for step in progress["next_steps"]] == ["my_values", "values_chart"]
+    assert call(ws, sid, action="skip")["card"]["id"] == "felt"
+    save(ws, sid, "4")
+    result = save(ws, sid, "It sounds like me")
+    assert result["status"] == "completed"
+    assert result["values_progress"]["next_steps"]
+    assert {r.kind for r in records(ws)} == {"felt"}
+    with Storage(ws.db_path) as storage:
+        assert len(storage.list_profile_items()) == 6
+
+
+def test_values_loop_progress_respects_persona_scope(ws: Config) -> None:
+    _nominate(ws, 3, "values_pro")
+    assert _start_values(ws, "persona-a")["values_progress"]["evidence"]["items"] == 0
+    _nominate(ws, 1, "values_con", persona_id="persona-a")
+    assert _start_values(ws, "persona-a")["values_progress"]["evidence"]["items"] == 1
+    assert _start_values(ws)["values_progress"]["evidence"]["items"] == 3
+
+
+def test_other_loops_do_not_report_values_progress(ws: Config) -> None:
+    assert "values_progress" not in start(ws)
+
+
+def test_handoff_card_requires_a_route() -> None:
+    raw = (BUNDLED / "values.md").read_text()
+    head, rest = raw.split("exit:\n", 1)
+    without_exit = head + "\n" + rest[rest.index("## card: felt") :]
+    with pytest.raises(ValueError, match="at least one exit"):
+        parse_loop(without_exit, "values.md")
