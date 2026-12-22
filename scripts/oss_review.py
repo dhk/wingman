@@ -191,6 +191,40 @@ def git_files(root: Path) -> list[str]:
     return sorted(p for p in out.decode().split("\0") if p)
 
 
+def _diff_new_path(raw: str) -> str | None:
+    """New-side path from a `+++ ` diff header, or None for /dev/null.
+
+    Git C-quotes paths with non-ASCII or special characters by default
+    (e.g. `+++ "b/caf\\303\\251.py"`); decode the quoted form back to the
+    tracked path so such files are not silently excluded from review."""
+    if raw == "/dev/null":
+        return None
+    if raw.startswith('"') and raw.endswith('"') and len(raw) >= 2:
+        body = raw[1:-1]
+        out = bytearray()
+        i = 0
+        escapes = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "\\": 92, '"': 34}
+        while i < len(body):
+            ch = body[i]
+            if ch == "\\" and i + 1 < len(body):
+                nxt = body[i + 1]
+                if nxt in "01234567":
+                    j = i + 1
+                    while j < len(body) and j < i + 4 and body[j] in "01234567":
+                        j += 1
+                    out.append(int(body[i + 1 : j], 8))
+                    i = j
+                    continue
+                if nxt in escapes:
+                    out.append(escapes[nxt])
+                    i += 2
+                    continue
+            out.extend(ch.encode())
+            i += 1
+        raw = out.decode(errors="replace")
+    return raw[2:] if raw.startswith("b/") else None
+
+
 def changed_lines(root: Path, base: str) -> dict[str, list[tuple[int, int]]]:
     """Added/modified line ranges per file between merge-base(base, HEAD) and HEAD.
 
@@ -209,7 +243,7 @@ def changed_lines(root: Path, base: str) -> dict[str, list[tuple[int, int]]]:
     current: str | None = None
     for line in diff.splitlines():
         if line.startswith("+++ "):
-            current = line[6:] if line.startswith("+++ b/") else None
+            current = _diff_new_path(line[4:])
         elif line.startswith("@@") and current:
             m = re.search(r"\+(\d+)(?:,(\d+))?", line)
             if m:

@@ -394,6 +394,14 @@ def test_deletion_at_top_of_file_anchors_to_first_surviving_line(repo: Path) -> 
     assert oss.changed_lines(repo, "main") == {"pkg/a.py": [(1, 1)]}
 
 
+def test_changed_lines_decodes_quoted_non_ascii_path(repo: Path) -> None:
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-b", "feat"], check=True)
+    (repo / "pkg" / "café.py").write_text("import os\nos.system('x')\n")
+    subprocess.run(["git", "-C", str(repo), "add", "pkg/café.py"], check=True, capture_output=True)
+    _commit_all(repo, "add café")
+    assert oss.changed_lines(repo, "main") == {"pkg/café.py": [(1, 2)]}
+
+
 def _http_400(detail: str) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(
         "http://x.test/v1/chat/completions", 400, "Bad Request", None, io.BytesIO(detail.encode())
