@@ -1884,6 +1884,7 @@ deletion arrives with the slice that first stores an original.
 isolation. An owner grants a named, OAuth-verified user expiring, revocable
 access. Every tool call is checked against the live grant and an allowlist,
 denied by default. A co-pilot's writes go to a separate suggestions store and
-become evidence only when the owner confirms them. Design, security review and
-open decisions: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
+become evidence only when the owner confirms them. The owner pays for model
+calls made while a co-pilot is working (decided 2026-12-23). Design, security
+review and open decisions: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
 owner accepts it and it has an independent security review.

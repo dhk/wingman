@@ -118,7 +118,7 @@ so no tool can omit it.
 
 ## 4. Proposed answers to the open questions
 
-**Who pays?** The owner, by default. The owner's data then stays with the
+**Who pays?** Decided 2026-12-23: the owner. The owner's data then stays with the
 owner's provider account, the calls show in the owner's usage report, and a
 provisioned key's limit (RFC-088) bounds the spend. The grant text says so. A
 co-pilot-pays option would send the owner's data through the helper's account
@@ -158,7 +158,7 @@ an independent security review.
 
 ## 7. Decisions for the owner
 
-1. Accept owner-pays?
+1. ~~Accept owner-pays?~~ Decided 2026-12-23: the owner pays for model calls.
 2. Accept leaving persona migration out?
 3. Accept OAuth-only, which excludes tenants who still connect by link?
 4. Are 14 days default and 90 maximum right?
