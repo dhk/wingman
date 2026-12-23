@@ -147,3 +147,31 @@ def test_cli_intake(config: Config, storage: Storage, tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["transcripts", "intake", str(path), "--source", "wispr"])
     assert result.exit_code == 0, result.output
     assert "Nothing was extracted or filed" in result.output
+
+
+def test_link_only_keeps_the_link_and_date(config: Config, storage: Storage) -> None:
+    intake("wispr", meeting(link_only=True), storage, config, now=NOW)
+    assert storage.transcript_link("wispr", "m1") == ("https://example.test/m1", "2026-12-23")
+
+
+def test_marking_a_stored_recording_link_only_deletes_it(config: Config, storage: Storage) -> None:
+    intake("wispr", meeting(), storage, config, now=NOW)
+    intake("wispr", meeting(link_only=True), storage, config, now=NOW)
+    assert originals(config) == []
+    assert storage.transcript_original_times() == []
+
+
+@pytest.mark.parametrize("lost", ["purged", "restored-from-backup"])
+def test_a_missing_original_can_be_fetched_again(
+    config: Config, storage: Storage, lost: str
+) -> None:
+    intake("wispr", meeting(), storage, config, now=NOW)
+    later = NOW
+    if lost == "purged":
+        later = NOW + timedelta(days=91)
+        purge_expired(config, storage, later)
+    else:
+        originals(config)[0].unlink()
+    assert "Stored wispr/m1" in intake("wispr", meeting(), storage, config, now=later)
+    assert len(originals(config)) == 1
+    assert purge_expired(config, storage, later + timedelta(days=89)) == 0

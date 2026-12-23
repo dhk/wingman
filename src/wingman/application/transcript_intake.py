@@ -114,9 +114,13 @@ def intake(source_id: str, data: object, storage: Storage, config: Config, *, no
     if meeting.link_only:
         record = {"link": meeting.link, "date": meeting.started_at.date().isoformat()}
         content_hash = hashlib.sha256(json.dumps(record).encode()).hexdigest()
-        storage.record_transcript(
-            source_id, meeting.external_id, content_hash, now, "link_only", link=meeting.link
+        earlier = storage.keep_transcript_link_only(
+            source_id, meeting.external_id, meeting.link, record["date"]
         )
+        for old_hash in earlier:
+            path = config.inbox_dir / _original_path(config, source_id, old_hash)
+            path.unlink(missing_ok=True)
+        storage.record_transcript(source_id, meeting.external_id, content_hash, now, "link_only")
         return f"Kept the link only for {name}. No title or content was stored."
 
     turns = parse_wispr(meeting.transcript)
@@ -125,11 +129,12 @@ def intake(source_id: str, data: object, storage: Storage, config: Config, *, no
     original = meeting.model_dump_json(exclude={"link_only"}).encode()
     content_hash = hashlib.sha256(original).hexdigest()
     known = storage.transcript_ledger_hash(source_id, meeting.external_id)
-    if known == content_hash:
+    path = config.inbox_dir / _original_path(config, source_id, content_hash)
+    # The ledger outlives the file (expiry, or a restore from backup).
+    if known == content_hash and path.exists():
         return f"Already stored {name}; nothing changed."
     duplicates = _probable_duplicates(source_id, meeting, storage)
 
-    path = config.inbox_dir / _original_path(config, source_id, content_hash)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(mode=0o600)
     path.write_bytes(original)
@@ -144,7 +149,7 @@ def intake(source_id: str, data: object, storage: Storage, config: Config, *, no
         attendees=meeting.attendees,
     )
     speakers = len({turn.speaker for turn in turns})
-    changed = " (changed upstream)" if known else ""
+    changed = " (changed upstream)" if known and known != content_hash else ""
     lines = [
         f"Stored {name}{changed}: {len(turns)} turns, {speakers} speakers.",
         "The original is deleted after 90 days.",

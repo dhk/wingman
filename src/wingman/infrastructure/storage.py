@@ -404,6 +404,14 @@ CREATE TABLE IF NOT EXISTS transcript_originals (
     expired INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (source_id, external_id, content_hash)
 );
+-- All that is kept of a health-related recording.
+CREATE TABLE IF NOT EXISTS transcript_links (
+    source_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    link TEXT NOT NULL,
+    meeting_date TEXT NOT NULL,
+    PRIMARY KEY (source_id, external_id)
+);
 """
     + MODEL_USAGE_SCHEMA
 )
@@ -2165,6 +2173,33 @@ class Storage:
                 ),
             )
         self._conn.commit()
+
+    def keep_transcript_link_only(
+        self, source_id: str, external_id: str, link: str, meeting_date: str
+    ) -> list[str]:
+        """Keep the link and date, forget earlier originals; returns their hashes."""
+        rows = self._conn.execute(
+            "SELECT content_hash FROM transcript_originals WHERE source_id = ? AND external_id = ?",
+            (source_id, external_id),
+        ).fetchall()
+        self._conn.execute(
+            "DELETE FROM transcript_originals WHERE source_id = ? AND external_id = ?",
+            (source_id, external_id),
+        )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO transcript_links VALUES (?, ?, ?, ?)",
+            (source_id, external_id, link, meeting_date),
+        )
+        self._conn.commit()
+        return [str(row[0]) for row in rows]
+
+    def transcript_link(self, source_id: str, external_id: str) -> tuple[str, str] | None:
+        row = self._conn.execute(
+            "SELECT link, meeting_date FROM transcript_links"
+            " WHERE source_id = ? AND external_id = ?",
+            (source_id, external_id),
+        ).fetchone()
+        return (str(row[0]), str(row[1])) if row else None
 
     def transcript_originals_fetched_before(self, cutoff: datetime) -> list[tuple[str, str, str]]:
         cursor = self._conn.execute(
