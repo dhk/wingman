@@ -13,20 +13,41 @@ transcripts in the apps they already use (Wispr Flow and Gemini meeting notes in
 Drive; others later), summarize them, and pull out what matters — and to say once,
 in configuration, where their transcripts come from.
 
-## The constraint that shapes everything
+## Who fetches: the server (owner, 2026-12-23)
 
-Connectors (Wispr Flow, Google Drive) are authenticated **in the Claude
-client**. The Wingman server (lobster, the shared multi-tenant process) has no
-credentials for them, and AGENTS.md invariants 3 and 4 (local-first, least
-privilege) argue against giving it any in v1. So the feature splits:
+The first draft had the Claude client fetch from its connectors and hand the
+text to Wingman. That makes a model retype every transcript into a tool
+argument (about 54,000 characters for an hour), which is slow and not reliably
+verbatim, and the evidence check depends on verbatim quotes. So the Wingman
+server signs in to Wispr Flow for each person and fetches directly.
 
-| Layer | Owner | Responsibility |
-| --- | --- | --- |
-| Sweep orchestration | Claude client (a skill, `transcript-sweep`) | Read config, call each source's connector tools, hand text to Wingman |
-| Config, ledger, parsing, extraction, filing | Wingman server | Deterministic everything; model only for extraction |
+| Layer | Responsibility |
+| --- | --- |
+| Wingman server | Holds each person's sign-in; fetches, parses, deduplicates, stages, files. A model only for extraction |
+| Claude client | Configures sources, starts a sweep, puts proposals and questions to the person |
 
-This also means the existing 06:00 host-side overnight run **cannot** do the
-fetch. A scheduled Claude task runs the sweep instead (see Triggering).
+### Signing in
+
+`transcript_sources(action="connect")` returns a link. The person approves in a
+browser and Wispr sends them back to a Wingman page. This is OAuth
+authorization code with PKCE against Wispr Flow's MCP server, with Wingman
+registered as a client. A test on 2026-12-23 signed in, refreshed, and fetched a
+whole transcript this way. The code-based (device) login registers but fails on
+Wispr's own sign-in page, so it is not used. The shared server therefore needs a
+public callback address.
+
+- The refresh token is kept in that person's workspace, readable only by the
+  service account, and left out of backups and telemetry. It never passes
+  through a chat.
+- It changes on every refresh, so the new one must be saved before it is relied on.
+- `disconnect` revokes it and deletes it.
+- **The sign-in also permits writing** to the person's Wispr notes. Wingman
+  calls only the tools that search and read meetings, from a fixed list.
+- **The server's operator can read the token**, and so every meeting it reaches.
+  The connect step says so before the link is opened.
+
+Gemini notes are not covered: they need a Google permission broader than
+`drive.file`, which Wingman does not have. How they are fetched is undecided.
 
 ## User configuration
 
@@ -49,7 +70,7 @@ transcript_sources:
       drive_query: "title contains 'Notes by Gemini'"
 ```
 
-- No credentials in config. Connector auth stays in the client.
+- No credentials in config: a sign-in is stored separately (above).
 - `test` is a dry run: lists what a sweep *would* fetch (titles, dates,
   counts), persists nothing.
 - Each source carries a cursor (last-seen modified time) so a sweep is
@@ -63,9 +84,10 @@ transcript_sources:
 `Transcript` structure:
 
 - `gemini_drive` — existing parser, fed Doc text from Drive instead of a file.
-- `wispr_flow` — `get_meeting` returns transcript text, attendee list and
-  calendar link; prefer the transcript over the auto-summary (the Wispr
-  tool descriptions say the same: summaries are lossy).
+- `wispr_flow` — `get_meeting` returns the transcript as `Name: words` lines,
+  attendee names and start and end times. There are no per-turn timestamps and
+  no email addresses. Long transcripts come in pages, which are joined as they
+  are. Use the transcript, never the auto-summary, which is lossy.
 - Zoom (VTT/cloud transcript) is deferred; not in v1.
 
 Carry forward the existing hard rules: only transcript turns are anybody's
@@ -75,16 +97,16 @@ reconciled.
 
 ## What a sweep leaves alone
 
-Both rules come from the Babel Fish capture pilot, and apply before any text
-reaches Wingman or a model.
+Both rules come from the Babel Fish capture pilot, and apply before any text is
+stored or reaches a model.
 
 - **Not ready yet.** A Wispr Flow recording with an empty summary, or one that
   ended less than 30 minutes before the sweep, may still be being written. It is
   listed as deferred, nothing is recorded for it, and the next sweep picks it up.
 - **Health-related recordings are link-only.** Only the source's link and the
   date are kept: the title is withheld, no content is copied, and nothing is
-  extracted. The sweep in the client makes this call, and says how many it held
-  back. When it is unsure, it holds the recording back and asks.
+  extracted. When unsure, ask the owner. With the server fetching, nothing reads
+  a recording before this decision, so how it is made is open (below).
 
 ## Ledger and dedupe
 
@@ -113,8 +135,8 @@ One `extract_fast`-class model call per transcript, schema-bound, producing:
 1. **Summary** — a few sentences, plus decisions and open questions.
 2. **Action items** — owner, text, due date if stated; each with the turn it
    came from.
-3. **People and company facts** — each must cite a verbatim turn (timestamp +
-   speaker). Facts without a supporting quote are dropped by a deterministic
+3. **People and company facts** — each must cite a verbatim turn (turn number and speaker,
+   with a timestamp where the source has one). Facts without a supporting quote are dropped by a deterministic
    validator, not trusted. Same evidence-validation shape as resume ingest.
 4. **Job-search signals** — opportunities mentioned, intros offered, next
    steps, compensation or timeline statements; routed to opportunities /
@@ -157,20 +179,18 @@ the same bytes can produce different facts, actions and destinations.
 
 `match_speakers` only reconciles transcript speaker labels with calendar
 invitees, by name. It says nothing about who is stored in the workspace. Filing
-needs a second, explicit step that looks up each invitee (attendee email first)
-among the workspace's people. A confident speaker match is not enough to file
+needs a second, explicit step that looks up each invitee among the workspace's
+people, by email where the source gives one and by name otherwise (Wispr Flow
+gives only names). A confident speaker match is not enough to file
 against a person record: the reviewer sees the proposed recipient, and an
 ambiguous or missing match becomes a question, never a guess.
 
 ## Triggering
 
-- **On demand:** "process my calls" runs the skill over enabled sources.
-- **Scheduled:** a scheduled Claude task runs the same sweep nightly and
-  *stages* a review queue. It never files. Next morning the digest shows
-  "N calls waiting for review". This preserves invariant 1 (human approval
-  before any write that matters) while meeting "just have it done".
-- Host-side overnight cannot fetch (no connector auth). Server-side pollers
-  with their own OAuth are an explicit later decision, not v1.
+- **On demand:** "process my calls" runs a sweep over enabled sources.
+- **Scheduled:** the server runs the sweep nightly and *stages* a review queue.
+  It never files. Next morning the digest shows "N calls waiting for review".
+  This preserves invariant 1 (human approval before any write that matters).
 
 ## Privacy
 
@@ -184,15 +204,24 @@ recording-consent norms.
 
 ## Vertical slices
 
-1. Config tool + ledger, with a `file_drop` source and the `test` dry run.
-2. Generalized `Transcript` + Wispr Flow adapter + extractor + proposal store
-   with versioned approval.
-3. Gemini-in-Drive discovery through the same path.
-4. `transcript-sweep` skill + scheduled staging task + digest line.
+1. Source configuration, ledger, `file_drop` dry run. **Built.**
+2. a. Take in one Wispr Flow recording: parse, keep 90 days, duplicates.
+   b. Connect, disconnect and fetch from Wispr Flow.
+   c. Extraction and the proposal store with versioned approval.
+3. Gemini notes through the same path.
+4. Scheduled sweep and digest line.
 
 Deferred: Zoom adapter. Out of scope: Twilio call recordings.
 
 Each slice ships something usable alone.
+
+## Open questions
+
+- **Which recordings are health-related?** Proposed: a sweep first lists new
+  recordings by title and date and fetches nothing else. The owner releases
+  each one, keeps it link-only, or leaves it. Anything that looks
+  health-related is marked in the list. The alternative, a model reading each
+  transcript to decide, sends the sensitive ones to the model.
 
 ## Decisions (owner, 2026-12-23)
 
