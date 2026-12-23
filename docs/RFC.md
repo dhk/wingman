@@ -1898,3 +1898,15 @@ left out of backups. Expiry runs on intake and in the overnight run.
 
 **No MCP counterpart for intake.** The server is to fetch recordings itself, so
 that a model never carries transcript text.
+
+## RFC-095: Co-pilot access to another user's workspace — Proposed
+
+**Proposed, not accepted (#678).** A deliberate exception to RFC-048's tenant
+isolation. An owner grants a named, OAuth-verified user expiring, revocable
+access. Every tool call is checked against the live grant and an allowlist,
+denied by default. A co-pilot's writes go to a separate suggestions store and
+become evidence only when the owner confirms them. The owner pays for model
+calls made while a co-pilot is working. Grant and use require OAuth, a grant
+lasts 14 days by default and 90 at most, and persona migration is out of scope
+(all decided 2026-12-23). Design and security review: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
+owner accepts it and it has an independent security review.
