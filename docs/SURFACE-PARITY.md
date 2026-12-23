@@ -201,7 +201,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `watchlist remove` | `watchlist` |  |
 | cli | `watchlist run` | `watchlist` |  |
 | cli | `watchlist show` | `watchlist` |  |
-| cli | `transcripts intake` |  | How a client passes transcript text to the server verbatim is undecided (RFC-094). |
+| cli | `transcripts intake` |  | Deliberately no tool: a model would not pass transcript text verbatim; the server is to fetch (RFC-094). |
 | cli | `transcripts sources add` | `transcript_sources` |  |
 | cli | `transcripts sources list` | `transcript_sources` |  |
 | cli | `transcripts sources remove` | `transcript_sources` |  |

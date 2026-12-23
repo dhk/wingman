@@ -1883,6 +1883,5 @@ JSON file, keeps the original for 90 days, defers one that is not ready, keeps a
 health-related one as a link only, and flags a probable duplicate. Originals are
 left out of backups. Expiry runs on intake and in the overnight run.
 
-**Open.** How a client hands transcript text to the server. A model retyping it
-into a tool argument is not verbatim, which the evidence check depends on, so
-there is no MCP counterpart yet.
+**No MCP counterpart for intake.** The server is to fetch recordings itself, so
+that a model never carries transcript text.
