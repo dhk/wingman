@@ -112,3 +112,10 @@ def test_cli_and_mcp_share_the_configuration(config: Config) -> None:
     listed = runner.invoke(app, ["transcripts", "sources", "list"])
     assert "7-day lookback" in listed.output
     assert "failed" in mcp_server.transcript_sources("remove", "absent")
+
+
+def test_a_drop_folder_that_cannot_be_made_saves_nothing(config: Config, storage: Storage) -> None:
+    (config.inbox_dir / "transcript-drop").write_text("in the way")
+    with pytest.raises(OSError):
+        add_source("drop", "file_drop", storage, config)
+    assert storage.list_transcript_sources() == []

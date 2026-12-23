@@ -63,12 +63,13 @@ def add_source(
     )
     if storage.get_transcript_source(source.source_id):
         raise IngestError(f"Source {source.source_id!r} already exists; use update.")
-    storage.save_transcript_source(source)
     added = f"Added {describe(source)}"
+    # The folder first: if it cannot be made, no source is left half set up.
     if source.kind is TranscriptSourceKind.FILE_DROP:
         folder = drop_dir(config, source.source_id)
         folder.mkdir(parents=True, exist_ok=True)
         added += f"\nDrop transcripts in {folder}"
+    storage.save_transcript_source(source)
     return added
 
 
