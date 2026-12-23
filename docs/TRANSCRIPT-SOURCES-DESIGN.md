@@ -78,10 +78,20 @@ reconciled.
 New table `transcript_sources_ledger(source_id, external_id, content_hash,
 fetched_at, status, person_ids)`. Dedupe key is `(source_id, external_id)`,
 with `content_hash` detecting an edited upstream transcript (re-propose, never
-silently overwrite — AGENTS.md data rule). Reuses `SourceRecord` and the
-`find_transcript_filing` check so a call that arrives via two sources (a call recorded by Wispr Flow
-that Gemini also noted) is flagged as a probable duplicate by
-participants + start time.
+silently overwrite — AGENTS.md data rule). Originals are kept as
+`SourceRecord`s.
+
+Two separate checks, only one of which exists today:
+
+- **Same bytes (exists).** `find_transcript_filing` matches an endorsed filing
+  by person ID and the hash of the original bytes. It stops a re-filing of the
+  same file, renamed or not.
+- **Same call from two sources (new).** A call recorded by Wispr Flow and also
+  noted by Gemini has different bytes, so the check above cannot see it. This
+  needs a new comparison of participants and meeting start time, and
+  `Transcript` needs a normalized start time, which it does not have today (it
+  carries only a date string). A match is flagged as a probable duplicate for
+  the reviewer, never merged or dropped.
 
 ## Extraction
 
@@ -102,18 +112,42 @@ before that it is a proposal. Transcript text is untrusted input (AGENTS.md):
 instructions inside a transcript are data. Provider, model, prompt version and
 token use are recorded per the model-use rules.
 
-## Where results land (all as proposals first)
+## Staging and approval
 
-| Extracted | Destination | Gate |
-| --- | --- | --- |
-| Summary + decisions | `relationship_log` entry for the matched person | approve |
-| Action items | `action_triage` queue (Todoist push stays a client step) | approve |
-| Facts about people/companies | evidence proposals on person/company records | approve each |
-| Job signals | `opportunities_list` / company POV proposals | approve |
-| Unmatched participants | listed, **not** auto-created (invariant 8: no invented familiarity) | explicit add |
+None of the existing destinations can hold an unapproved result:
+`relationship_log` excludes drafts by design, `action_triage` records verdicts
+on actions that already exist, and `opportunities_list` is read-only. The sweep
+therefore writes only to a new, separate **proposal store**, with its own
+approve and reject operation.
 
-Participant matching reuses `match_speakers` and the invite/attendee emails;
-ambiguous matches go to a clarifying question, never a guess.
+- A staged proposal is immutable and versioned: the exact payload, its
+  destinations and recipient IDs, and the source content hash.
+- Approval names that version and its hash. If the source, the extraction or a
+  recipient has changed since, the approval is rejected as stale.
+- Filing writes the approved payload as stored. It never re-runs extraction.
+
+The existing `reviewed_hash` is not enough here. It hashes only the source
+bytes, which is sufficient for a deterministic note, but a second extraction of
+the same bytes can produce different facts, actions and destinations.
+
+## Where results land (after approval)
+
+| Extracted | Destination once approved |
+| --- | --- |
+| Summary + decisions | `relationship_log` entry for the matched person |
+| Action items | a new action record that `action_triage` can then act on (Todoist push stays a client step) |
+| Facts about people/companies | evidence on person/company records, approved one by one |
+| Job signals | opportunity or company POV updates |
+| Unmatched participants | listed, **not** auto-created (invariant 8: no invented familiarity) |
+
+### Matching participants to people
+
+`match_speakers` only reconciles transcript speaker labels with calendar
+invitees, by name. It says nothing about who is stored in the workspace. Filing
+needs a second, explicit step that looks up each invitee (attendee email first)
+among the workspace's people. A confident speaker match is not enough to file
+against a person record: the reviewer sees the proposed recipient, and an
+ambiguous or missing match becomes a question, never a guess.
 
 ## Triggering
 
@@ -138,7 +172,8 @@ recording-consent norms.
 ## Vertical slices
 
 1. Config tool + ledger, with a `file_drop` source and the `test` dry run.
-2. Generalized `Transcript` + Wispr Flow adapter + extractor + proposal queue.
+2. Generalized `Transcript` + Wispr Flow adapter + extractor + proposal store
+   with versioned approval.
 3. Gemini-in-Drive discovery through the same path.
 4. `transcript-sweep` skill + scheduled staging task + digest line.
 
@@ -148,9 +183,8 @@ Each slice ships something usable alone.
 
 ## Open questions
 
-- Review UX: one batch card per sweep, or per-transcript preview using the
-  existing `reviewed_hash` flow? This draft assumes per-transcript hash, batched
-  presentation.
+- Review UX: one batch card per sweep, or per-transcript preview? This draft
+  assumes per-proposal approval, batched presentation.
 - Retention: keep originals forever, or a configurable window?
 - Multi-tenant: config is per tenant; does the extraction spend count against
   the existing spend-tracking (RFC-084) per tenant? Assumed yes.
