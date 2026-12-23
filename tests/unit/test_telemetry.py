@@ -417,3 +417,21 @@ def test_typed_view_holds_only_what_the_user_typed(workspace: Path, tmp_path: Pa
     assert result.output.index("first thing") < result.output.index("second thing")
     for noise in ("meta text", "subagent prompt", "injected"):
         assert noise not in result.output
+
+
+def test_typed_view_leaves_out_withheld_content(workspace: Path, tmp_path: Path) -> None:
+    from wingman.infrastructure.telemetry import list_typed
+
+    lines = [
+        {
+            "type": "user",
+            "timestamp": "2026-07-18T20:00:00Z",
+            "message": {"content": "call loop_start for me"},
+        }
+    ]
+    transcript = tmp_path / "loop.jsonl"
+    transcript.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    config = load_config()
+    set_enabled(config, True)
+    assert harvest_transcript(transcript, config).content_withheld
+    assert list_typed(config) == []

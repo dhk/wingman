@@ -214,6 +214,9 @@ def list_events(config: Config, limit: int = 50) -> list[dict[str, Any]]:
         connection.close()
 
 
+#: What the harvester stores in place of a withheld transcript's content.
+WITHHELD_CONTENT = "[interview-loop transcript content withheld]"
+
 #: Text a client puts in the user's turn that the user did not type.
 _INJECTED_PREFIXES = (
     "<system-reminder>",
@@ -238,7 +241,9 @@ def list_typed(config: Config, limit: int = 50) -> list[dict[str, Any]]:
             continue
         payload = event["payload"]
         text = str(payload.get("text") or payload.get("content") or "").strip()
-        if not text or payload.get("injected") or text.startswith(_INJECTED_PREFIXES):
+        if not text or text == WITHHELD_CONTENT or payload.get("injected"):
+            continue
+        if text.startswith(_INJECTED_PREFIXES):
             continue
         typed.append({"ts": event["ts"], "source": payload.get("source", ""), "text": text})
     return typed[-limit:]
