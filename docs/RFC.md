@@ -1885,6 +1885,7 @@ isolation. An owner grants a named, OAuth-verified user expiring, revocable
 access. Every tool call is checked against the live grant and an allowlist,
 denied by default. A co-pilot's writes go to a separate suggestions store and
 become evidence only when the owner confirms them. The owner pays for model
-calls made while a co-pilot is working (decided 2026-12-23). Design, security
-review and open decisions: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
+calls made while a co-pilot is working. Grant and use require OAuth, a grant
+lasts 14 days by default and 90 at most, and persona migration is out of scope
+(all decided 2026-12-23). Design and security review: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
 owner accepts it and it has an independent security review.

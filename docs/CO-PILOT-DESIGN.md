@@ -124,7 +124,7 @@ provisioned key's limit (RFC-088) bounds the spend. The grant text says so. A
 co-pilot-pays option would send the owner's data through the helper's account
 and is not built.
 
-**Move an existing persona into the owner's account?** Not in this design. A
+**Move an existing persona into the owner's account?** Decided: not in this design. A
 persona may hold the coach's inferences. Moving it is an export and import with
 its own consent question. File it separately.
 
@@ -156,9 +156,12 @@ its own consent question. File it separately.
 Before slice 1: prove the session binding on a running shared process, and get
 an independent security review.
 
-## 7. Decisions for the owner
+## 7. Owner decisions
 
-1. ~~Accept owner-pays?~~ Decided 2026-12-23: the owner pays for model calls.
-2. Accept leaving persona migration out?
-3. Accept OAuth-only, which excludes tenants who still connect by link?
-4. Are 14 days default and 90 maximum right?
+All four were decided on 2026-12-23.
+
+1. The owner pays for model calls.
+2. Persona migration is left out of this design.
+3. Granting and using co-pilot require OAuth. Tenants who connect by link are
+   excluded.
+4. A grant lasts 14 days by default and 90 days at most.
