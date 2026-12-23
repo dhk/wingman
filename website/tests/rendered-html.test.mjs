@@ -78,3 +78,11 @@ test("interior routes provide visible breadcrumb navigation",async()=>{
     const html=await response.text(); assert.match(html,/aria-label="Breadcrumb"/); assert.match(html,/Wingman manual/); assert.match(html,/aria-current="page"/);
   }
 });
+
+test("release notes page renders the repo's release notes",async()=>{
+  const response=await render("/releases"); assert.equal(response.status,200); const html=await response.text();
+  assert.match(html,/Unreleased/); assert.match(html,/v0\.6\.0/);
+  assert.match(html,/href="https:\/\/github\.com\/dhk\/wingman\/blob\/main\/docs\/RFC\.md"/);
+  assert.match(html,/aria-label="Breadcrumb"/);
+  const home=await (await render()).text(); assert.match(home,/href="\/releases"/);
+});

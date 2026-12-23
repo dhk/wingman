@@ -201,6 +201,7 @@ local captures and resume. It runs alongside existing interviews; see
 - [`docs/INSTALL.md`](docs/INSTALL.md): install & operations
 - [`docs/SETUP.md`](docs/SETUP.md): graceful-degradation ladder — what works with what you have
 - [`VISION.md`](VISION.md): why Wingman exists and the Product Invariants
+- [Experience charter](docs/product/EXPERIENCE-CHARTER.md) for the current job search and how Wingman should support people
 - [`ROADMAP.md`](ROADMAP.md): phased delivery plan and current status
 - [`AGENTS.md`](AGENTS.md): engineering and agent instructions
 - [`docs/DESIGN.md`](docs/DESIGN.md): architecture — what the system is
