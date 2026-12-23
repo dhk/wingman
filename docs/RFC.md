@@ -1877,3 +1877,13 @@ so a configurable directory would read server files. It reads only
 **Built so far (slice 1).** Source configuration, the ledger table and the dry
 run for `file_drop`. Nothing is fetched, extracted or filed yet, and the 90-day
 deletion arrives with the slice that first stores an original.
+
+## RFC-095: Co-pilot access to another user's workspace — Proposed
+
+**Proposed, not accepted (#678).** A deliberate exception to RFC-048's tenant
+isolation. An owner grants a named, OAuth-verified user expiring, revocable
+access. Every tool call is checked against the live grant and an allowlist,
+denied by default. A co-pilot's writes go to a separate suggestions store and
+become evidence only when the owner confirms them. Design, security review and
+open decisions: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
+owner accepts it and it has an independent security review.
