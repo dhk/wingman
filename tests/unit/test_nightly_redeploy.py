@@ -29,7 +29,7 @@ def _run(
     )
     _exe(stubs / "curl", f"printf '%s' '{health}'")
     shutil.copy(SCRIPTS / "wingman-nightly-redeploy.sh", tmp_path)
-    _exe(tmp_path / "wingman-redeploy-shared.sh", "echo REDEPLOYED")
+    _exe(tmp_path / "wingman-redeploy-shared.sh", "echo REDEPLOYED $WINGMAN_SHARED_CHECKOUT")
     env = {
         **os.environ,
         "PATH": f"{stubs}:{os.environ['PATH']}",
@@ -71,6 +71,36 @@ def test_refuses_without_restarting(tmp_path: Path, branch: str, head: str) -> N
     assert result.returncode == 1
     assert "REDEPLOYED" not in result.stdout
     assert "Nothing was restarted" in result.stderr
+
+
+def test_redeploy_is_given_the_inspected_checkout(tmp_path: Path) -> None:
+    result = _run(tmp_path, "")
+    assert f"REDEPLOYED {tmp_path}" in result.stdout
+
+
+@pytest.mark.parametrize("override", [True, False], ids=["override", "default"])
+def test_redeploy_pulls_and_installs_the_selected_checkout(tmp_path: Path, override: bool) -> None:
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    log = tmp_path / "sudo.log"
+    _exe(stubs / "id", "echo 0")
+    # Record what would run as the service account, then stop at the restart.
+    _exe(stubs / "sudo", f'echo "$*" >> "{log}"; [ "$1" = -iu ]')
+    _exe(stubs / "curl", "exit 0")
+    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"}
+    env.pop("WINGMAN_SHARED_CHECKOUT", None)
+    if override:
+        env["WINGMAN_SHARED_CHECKOUT"] = "/srv/wingman"
+    subprocess.run(
+        ["bash", str(SCRIPTS / "wingman-redeploy-shared.sh")],
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+    checkout = "/srv/wingman" if override else "~/src/wingman"
+    commands = log.read_text()
+    assert f"cd {checkout} && git pull --ff-only" in commands
+    assert f"{checkout}/scripts/wingman-tool-install.sh {checkout}" in commands
 
 
 def test_installer_writes_scripts_and_units(tmp_path: Path) -> None:

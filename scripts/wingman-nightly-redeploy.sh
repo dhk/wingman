@@ -47,4 +47,6 @@ if [ -n "$running" ] && [ "${head#"$running"}" != "$head" ]; then
 fi
 
 say "running ${running:-unknown}, main is ${head:0:9} — redeploying"
+# Deploy the checkout that was just inspected, not the redeploy script's default.
+export WINGMAN_SHARED_CHECKOUT="$CHECKOUT"
 exec "$(dirname "$0")/wingman-redeploy-shared.sh"

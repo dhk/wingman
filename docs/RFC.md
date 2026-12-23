@@ -1832,7 +1832,9 @@ retired the per-account sweep, so nothing updates anything on a schedule.
 
 **Decision.** A system timer redeploys the shared process nightly, only when
 the commit `/health` reports differs from the head of `main`. It reuses
-`wingman-redeploy-shared.sh` unchanged. Deploy-on-merge stays rejected: a
+`wingman-redeploy-shared.sh`, passing it the checkout it inspected. `/health`
+reports the version captured when the process started, so an install that was
+never followed by a restart still reads as stale. Deploy-on-merge stays rejected: a
 restart interrupts every tenant, so it happens at most once a night.
 The timer pulls from the host; CI gets no SSH access.
 
