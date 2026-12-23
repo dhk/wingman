@@ -62,6 +62,25 @@ This applies to new imports; it does not edit previously harvested events or
 the original conversation file. The host/chat client still sees what the person
 types and the returned preview.
 
+## Values 0.1.0
+
+`loop_start(loop_id="values")` is a thin entry point to the existing
+Perspectives interview (#682), not a second implementation. Its first card has
+type `handoff`: it takes no answer and stores nothing. `action="route"` with
+`answer="values"` (name people and organisations) or `answer="reactions"`
+returns an explicit handoff to `perspectives_start` and leaves the loop paused.
+Captures are written only by `interview_react`, under its own protocol, so
+`my_values` reads them exactly as before.
+
+Start the loop again after naming. Every card then carries `values_progress`:
+what is captured in the current persona's scope, how many items and subtypes
+are still needed under `my_values`' existing minimum, and, once that is met,
+`my_values` and `values_chart` as next steps. `skip` continues to the closing
+felt card, the only thing this loop itself saves (in `goals_plan`).
+
+A `handoff` card needs at least one declared exit. The route names, target
+tool and message are fixed in the engine; a loop file cannot supply its own.
+
 ## Goals & Friction 0.3.0
 
 The sequence is care → hard → stuck → learn → want → ladder → pick →

@@ -181,7 +181,8 @@ claude mcp add wingman -- wingman-mcp    # Claude Code, one line
 ```
 
 **Interview loops (pilot).** Goals & Friction 0.3.0 helps you name what matters,
-what gets in the way, and one next step. `loop_list`, `loop_start`, and
+what gets in the way, and one next step. Values 0.1.0 is the way in to the
+existing people and organisations interview behind `my_values`. `loop_list`, `loop_start`, and
 `loop_answer` (CLI: `wingman loop`) serve one card at a time with confirmed
 local captures and resume. It runs alongside existing interviews; see
 [docs/INTERVIEW-LOOPS.md](docs/INTERVIEW-LOOPS.md).
@@ -200,6 +201,7 @@ local captures and resume. It runs alongside existing interviews; see
 - [`docs/RFC.md`](docs/RFC.md): the decision ledger — why it is this way
 - [`docs/EVALUATION.md`](docs/EVALUATION.md): how we measure that it's getting better
 - [`docs/RESEARCH-BRIEFING.md`](docs/RESEARCH-BRIEFING.md): competitive-landscape research brief
+- [`docs/OSS-REVIEW.md`](docs/OSS-REVIEW.md): whole-repository code review with an open-weight model
 
 ## Quick Start (development checkout)
 

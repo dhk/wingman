@@ -1815,6 +1815,13 @@ Dossier flows, reviewed-community distribution/revocation, contribution CI,
 and migration of old interview entry points remain separate rollout stages.
 
 
+**RFC-091 extension: handoff cards (#682).** A `handoff` card offers declared
+routes and takes no answer. The engine owns the closed route table (`reactions`,
+`values`), including the target tool and message, so a loop file still cannot
+supply a tool call. The Values loop uses it to make the existing Perspectives
+interview discoverable. That interview is not migrated: `interview_react` stays
+the only writer of its evidence, and the loop reads progress without writing it.
+
 **RFC-091 privacy clarification (PR #653; maintainer-confirmed).** Loop capture
 confirmation also governs Wingman's diagnostic copies. Transcript harvesting
 pre-scans for loop activity and imports only content-free event metadata for
@@ -1843,3 +1850,13 @@ no automatic rollback: a build that fails its health check leaves the unit
 failed and the service down until an operator acts. The root job runs
 root-owned copies of the scripts, which are refreshed only by re-running the
 installer. The application code it installs still runs as the service account.
+
+## RFC-093: Open-weight whole-repository code review (pilot)
+
+**Decision (pilot, not durable).** `scripts/oss_review.py` reviews the repository, or a branch's changes, with an open-weight model over any OpenAI-compatible endpoint. The default is DeepSeek V4.1 Flash on Vercel AI Gateway. `.github/workflows/oss-review.yml` runs it on demand, or on PRs labelled `oss-review`. The design and setup are in [`OSS-REVIEW.md`](OSS-REVIEW.md).
+
+**Why a standalone script, not a Wingman provider.** This is build tooling, not product behaviour. Routing it through the capability classes of RFC-004 would put a code reviewer into the product's model policy. A stdlib-only script also runs without `uv sync`, on any machine, against any gateway or self-hosted server.
+
+**Why the models only propose.** This applies invariant 5, as RFC-083 does. A finding reaches the report only if it cites a file and a line the model was shown. Its quoted evidence is then located in the file, and the finding is marked verified, relocated or unverified. Nothing in the workflow approves, blocks or merges. Token counts are stored raw and priced at read time (RFC-084).
+
+**Open until used.** How useful the findings are in practice, measured by the share a human accepts. Whether a second model family as cross-check is worth its cost. Whether this should become an open-weight reviewer option in the RFC-083 loop. Promote this to a durable decision, or remove it, after a few full reviews.

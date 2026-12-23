@@ -27,7 +27,9 @@ class Repeat(LoopData):
 class Card(LoopData):
     id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
     explain: str = Field(min_length=1, max_length=2000)
-    type: Literal["free_text", "options", "scale", "scale_then_free_text", "commit_action"]
+    type: Literal[
+        "free_text", "options", "scale", "scale_then_free_text", "commit_action", "handoff"
+    ]
     ask: str = ""
     ask_if_goal: str = ""
     ask_if_problem: str = ""
@@ -56,6 +58,10 @@ class Card(LoopData):
             raise ValueError(f"{self.id}: only options cards can supply preset answers")
         if self.type == "options" and not (self.options or self.options_from):
             raise ValueError(f"{self.id}: options require a source")
+        if self.type == "handoff" and not self.exit:
+            raise ValueError(f"{self.id}: handoff requires at least one exit route")
+        if self.type == "handoff" and (self.then or self.classify or self.repeat or self.effect):
+            raise ValueError(f"{self.id}: handoff cards capture nothing to process")
         return self
 
 
@@ -100,8 +106,8 @@ class LoopDefinition(LoopData):
                         "ladder, and max_picks of 1"
                     )
             seen.add(card.id)
-        if set(self.routes) - {"reactions"}:
-            raise ValueError("stage 1 supports only the existing reactions handoff")
+        if set(self.routes) - {"reactions", "values"}:
+            raise ValueError("only the existing reactions and values handoffs are supported")
         if re.search(r"\b(agent|assistant|model)\b", self.model_dump_json(), re.IGNORECASE):
             raise ValueError("loop content cannot address an agent, assistant or model")
         for card in self.cards:

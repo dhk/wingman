@@ -14,12 +14,30 @@ import secrets
 from datetime import date
 from typing import Any, Literal, cast
 
+from wingman.application.interview import capture_progress_summary
+from wingman.application.values import evidence_status
 from wingman.domain.loops import Capture, LoopSession
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.loop_library import catalogue
 from wingman.infrastructure.storage import Storage
 
 MAX_CONFIRMATION_CHARS = 200_000
+
+# Fixed handoffs to existing interviews. A loop file can only name one of these;
+# it can never supply a tool name or the message shown with it.
+HANDOFFS = {
+    "reactions": {
+        "tool": "perspectives_start",
+        "message": "Choose the reaction interview if you want. This loop is paused.",
+    },
+    "values": {
+        "tool": "perspectives_start",
+        "message": (
+            "Choose 'Name people' or 'Name organisations', or pick up where you left off. "
+            "This loop is paused; start it again to see your progress and finish."
+        ),
+    },
+}
 
 CATEGORIES = {
     "getting_started": "Getting started",
@@ -115,8 +133,36 @@ def start_loop(
     return _with_previous(storage, session)
 
 
+def values_progress(storage: Storage, session: LoopSession) -> dict[str, Any] | None:
+    """Existing captures and the evidence floor, for loops that offer the values route.
+
+    Read-only: captures stay in the interview's own store and my_values alone
+    decides whether a profile can be built.
+    """
+    if "values" not in session.definition.routes:
+        return None
+    persona_id = None if session.subject == "self" else session.subject
+    evidence = evidence_status(storage, persona_id)
+    result: dict[str, Any] = {
+        "captured_so_far": capture_progress_summary(storage, persona_id=persona_id),
+        "evidence": evidence,
+    }
+    if evidence["ready"]:
+        result["next_steps"] = [
+            {
+                "tool": "my_values",
+                "arguments": {"refresh": True},
+                "label": "Build or refresh your value profile",
+            },
+            {"tool": "values_chart", "arguments": {}, "label": "See it as a chart"},
+        ]
+    return result
+
+
 def _with_previous(storage: Storage, session: LoopSession) -> dict[str, Any]:
     result = render_card(session)
+    if progress := values_progress(storage, session):
+        result["values_progress"] = progress
     records = storage.list_goals_plan(session.subject)
     # The latest action committed in this session supersedes the previous
     # session's action once one exists (replacement or queued commitment);
@@ -236,7 +282,12 @@ def render_card(session: LoopSession) -> dict[str, Any]:
         "options": _options(session),
         "max_picks": card.max_picks,
         "exits": [
-            {"action": "skip", "label": "Skip this question"},
+            {
+                "action": "skip",
+                "label": "Continue to the last question"
+                if card.type == "handoff"
+                else "Skip this question",
+            },
             {"action": "pause", "label": "Stop and resume later"},
         ]
         + [{"action": "route", "label": e.label, "route": e.route} for e in card.exit],
@@ -347,6 +398,8 @@ def _preview(
         capture.kind = "rescue"
         capture.authorship, capture.classification = "coach_inference", "inference"
         return next_session, [capture]
+    if card.type == "handoff" and phase == "answer":
+        raise ValueError("this card takes no answer; use an offered route, skip or pause")
     if options:
         selected = choices or [answer]
         if len(set(selected)) != len(selected) or any(s not in options for s in selected):
@@ -541,11 +594,7 @@ def answer_loop(
             raise ValueError("route not offered on the current card")
         return {
             **render_card(session),
-            "handoff": {
-                "route": "reactions",
-                "tool": "perspectives_start",
-                "message": "Choose the reaction interview if you want. This loop is paused.",
-            },
+            "handoff": {"route": answer, **HANDOFFS[answer]},
         }
     if action == "skip":
         next_session = session.model_copy(deep=True)
@@ -557,7 +606,10 @@ def answer_loop(
             _advance(next_session)
         next_session.revision += 1
         storage.commit_loop_step(next_session, session.revision, [])
-        return render_card(next_session)
+        result = render_card(next_session)
+        if progress := values_progress(storage, next_session):
+            result["values_progress"] = progress
+        return result
     if action == "confirm":
         data = _decode(session, confirmation)
         state = session.model_dump(mode="json")
