@@ -18,12 +18,16 @@
 #
 # Usage: sudo ./wingman-redeploy-shared.sh
 # Env overrides: WINGMAN_SHARED_USER (default wingman-shared),
-#                WINGMAN_SHARED_PORT (default 8789)
+#                WINGMAN_SHARED_PORT (default 8789),
+#                WINGMAN_SHARED_CHECKOUT (default ~<user>/src/wingman;
+#                an absolute path without spaces)
 
 set -euo pipefail
 
 SERVICE_USER="${WINGMAN_SHARED_USER:-wingman-shared}"
 PORT="${WINGMAN_SHARED_PORT:-8789}"
+# The default stays a literal '~', expanded by the service account's own shell.
+CHECKOUT="${WINGMAN_SHARED_CHECKOUT:-~/src/wingman}"
 
 say() { printf '==> %s\n' "$*"; }
 
@@ -37,6 +41,13 @@ if ! id "$SERVICE_USER" >/dev/null 2>&1; then
   exit 1
 fi
 
+# The path is spliced into the 'sudo -i' command strings below, so only
+# characters that survive that trip unchanged are accepted.
+if [ -n "${WINGMAN_SHARED_CHECKOUT:-}" ] && [[ ! "$CHECKOUT" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+  echo "ERROR: WINGMAN_SHARED_CHECKOUT must be an absolute path without spaces: $CHECKOUT" >&2
+  exit 1
+fi
+
 WS_UID="$(id -u "$SERVICE_USER")"
 
 # systemctl --user needs XDG_RUNTIME_DIR pointed at this account's own
@@ -47,7 +58,7 @@ sudo_user_ctl() {
   sudo -u "$SERVICE_USER" env "XDG_RUNTIME_DIR=/run/user/$WS_UID" systemctl --user "$@"
 }
 
-say "1/5 pulling latest code (~/src/wingman)"
+say "1/5 pulling latest code ($CHECKOUT)"
 # One line, ';'-joined — never a multi-line 'bash -c' payload under
 # 'sudo -i'. This is a hard constraint of sudo, not a style preference,
 # and not the flakiness it first looks like: 'sudo -i'/'-s' do not exec
@@ -69,12 +80,12 @@ say "1/5 pulling latest code (~/src/wingman)"
 # below are expanded by the target account's login shell rather than by
 # this inner bash — the same values here, so harmless, but the single
 # quotes are not protecting what they appear to protect.
-sudo -iu "$SERVICE_USER" bash -c 'export PATH="$HOME/.local/bin:$PATH"; cd ~/src/wingman && git pull --ff-only'
+sudo -iu "$SERVICE_USER" bash -c 'export PATH="$HOME/.local/bin:$PATH"; cd '"$CHECKOUT"' && git pull --ff-only'
 
 say "2/5 reinstalling"
 # Pinned to the service account's own uv.lock (#302) — still one line under
 # 'sudo -i', for the reason spelled out at length above.
-sudo -iu "$SERVICE_USER" bash -c 'export PATH="$HOME/.local/bin:$PATH"; ~/src/wingman/scripts/wingman-tool-install.sh ~/src/wingman'
+sudo -iu "$SERVICE_USER" bash -c 'export PATH="$HOME/.local/bin:$PATH"; '"$CHECKOUT"'/scripts/wingman-tool-install.sh '"$CHECKOUT"
 
 # STOP, wait for the port, THEN start — never a bare 'restart' (#415).
 #

@@ -34,6 +34,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Redire
 from wingman.infrastructure.config import Config, load_config
 from wingman.infrastructure.logs import get_logger
 from wingman.reporting.design_tokens import DESIGN_TOKENS_CSS
+from wingman.version import wingman_version
 
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
@@ -1405,6 +1406,11 @@ _registered_prefixes: set[str] = set()
 # cross-workspace filesystem access into another instance's own state.
 _STARTED_AT = datetime.now(UTC).isoformat(timespec="seconds")
 
+# Also captured once: wingman_version() reads package metadata from disk, so an
+# install that was never followed by a restart would make the old process report
+# the new build, and the nightly redeploy (RFC-092) would skip it for good.
+_RUNNING_VERSION = wingman_version()
+
 
 #: What this process answers to in the host service registry (#288). The
 #: registry's health probe fetches /health and compares this field against
@@ -1423,12 +1429,10 @@ async def ui_health(request: Request) -> Response:
     capability token, and lets the host registry verify that the thing on
     this port is still wingman (#288).
     """
-    from wingman.version import wingman_version
-
     return JSONResponse(
         {
             "service": HEALTH_SERVICE_NAME,
-            "version": wingman_version(),
+            "version": _RUNNING_VERSION,
             "started_at": _STARTED_AT,
         }
     )

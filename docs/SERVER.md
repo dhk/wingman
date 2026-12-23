@@ -1467,12 +1467,26 @@ failure surfaces as `gh` asking for an auth the account does not have.
 untouched: the preview still shows the exact issue and nothing is filed
 without an explicit yes.
 
-**Redeploying the shared process** (#150's "safe restart primitive" —
-deliberately not wired to any automatic CI/CD trigger; every tenant on
-the shared process is briefly interrupted by a restart, and this repo
-merges often enough that auto-deploy-on-every-merge would mean surprise
-interruptions for people who aren't the one deploying — a decision worth
-making explicitly later, not defaulted into now). One command instead of
+**Nightly redeploy** (RFC-092). Install once, from a current checkout:
+
+```bash
+sudo scripts/wingman-install-nightly.sh
+```
+
+At 04:15 the host's timer compares the commit `/health` reports with the
+head of `main`, and redeploys only if they differ (or the service is not
+answering). Every merge to `main` therefore reaches tenants by the next
+morning, with no automatic rollback: if the new build does not come up,
+the unit fails and nobody is served until someone acts. Check it with
+`journalctl -u wingman-nightly-redeploy.service`; pause it with
+`sudo systemctl disable --now wingman-nightly-redeploy.timer`.
+
+The timer runs root-owned copies in `/usr/local/lib/wingman`. Re-run the
+installer after a change to `wingman-nightly-redeploy.sh`,
+`wingman-redeploy-shared.sh` or `wingman-register-service.sh`.
+
+**Redeploying the shared process** by hand (#150's "safe restart
+primitive"; nothing deploys on merge). One command instead of
 hand-constructing the pull/reinstall/restart/verify sequence live —
 exactly the class of mistake that produced the systemd bus and pidfile
 bugs earlier tonight:

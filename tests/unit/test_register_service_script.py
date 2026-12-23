@@ -339,3 +339,18 @@ def test_shellcheck_is_clean() -> None:
     )
 
     assert result.returncode == 0, result.stdout
+
+
+def test_health_reports_the_build_the_process_started_with(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An install without a restart must not change what /health claims (RFC-092)."""
+    import asyncio
+    import json
+
+    from wingman import version, webui
+
+    monkeypatch.setattr(version, "version", lambda _name: "9.9.9+gfffffffff")
+    response = asyncio.run(webui.ui_health(None))  # type: ignore[arg-type]
+    assert json.loads(bytes(response.body))["version"] == webui._RUNNING_VERSION
+    assert webui._RUNNING_VERSION != "9.9.9+gfffffffff"
