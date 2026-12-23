@@ -1,7 +1,7 @@
 # Transcript sources — find, fetch, summarize, extract
 
 Status: approved for implementation. Nothing here is implemented yet.
-Decided by owner (2026-11-11): the scheduled sweep stages proposals; nothing is filed until a human approves.
+Decided by owner (2026-11-11): nothing is filed until a human approves. Changed 2026-12-23: the scheduled sweep only lists new recordings; proposals follow a release.
 Scope decided by owner (2026-11-11): v1 covers Gemini notes and Wispr Flow only. Twilio is out; Zoom is deferred.
 
 ## Problem
@@ -105,9 +105,32 @@ stored or reaches a model.
   listed as deferred, nothing is recorded for it, and the next sweep picks it up.
 - **Health-related recordings are link-only.** Only the source's link and the
   date are kept: the title is withheld, no content is copied, and nothing is
-  extracted. When unsure, ask the owner. With the server fetching, nothing reads
-  a recording before this decision, so how it is made is open (below).
+  extracted. The owner makes that call from the list below.
 
+## List first, then release (owner, 2026-12-23)
+
+A sweep lists the new recordings and fetches no transcript. Each entry shows:
+
+- the title, date and time;
+- the participants, when the recording belongs to a meeting. Most do; one that
+  does not is still listed, with no participants.
+
+The owner then decides for each recording:
+
+| Choice | What happens |
+| --- | --- |
+| Release | The server fetches the transcript, extracts, and stages proposals |
+| Link-only | The link and date are kept; title and participants are dropped |
+| Leave | Nothing changes; it is listed again next time |
+
+An entry whose title or participants look health-related is marked, by fixed
+rules in the server and no model. The mark is a hint: nothing is fetched without
+a release, marked or not.
+
+The server keeps only the listed fields from what Wispr returns, and no summary
+or other content. The list reaches the owner through their Claude client, so
+titles and participant names, including those of health-related recordings, do
+pass through that model.
 ## Ledger and dedupe
 
 New table `transcript_sources_ledger(source_id, external_id, content_hash,
@@ -151,9 +174,9 @@ token use are recorded per the model-use rules.
 
 None of the existing destinations can hold an unapproved result:
 `relationship_log` excludes drafts by design, `action_triage` records verdicts
-on actions that already exist, and `opportunities_list` is read-only. The sweep
-therefore writes only to a new, separate **proposal store**, with its own
-approve and reject operation.
+on actions that already exist, and `opportunities_list` is read-only. So what a
+released recording yields goes only to a new, separate **proposal store**, with
+its own approve and reject operation.
 
 - A staged proposal is immutable and versioned: the exact payload, its
   destinations and recipient IDs, and the source content hash.
@@ -187,10 +210,13 @@ ambiguous or missing match becomes a question, never a guess.
 
 ## Triggering
 
-- **On demand:** "process my calls" runs a sweep over enabled sources.
-- **Scheduled:** the server runs the sweep nightly and *stages* a review queue.
-  It never files. Next morning the digest shows "N calls waiting for review".
-  This preserves invariant 1 (human approval before any write that matters).
+- **On demand:** "process my calls" lists new recordings on the enabled sources.
+- **Scheduled:** the server lists new recordings nightly. It releases, fetches
+  and files nothing. Next morning the digest shows "N recordings waiting".
+
+There are two human steps: releasing a recording, then approving each proposal
+from it. This preserves invariant 1 (human approval before any write that
+matters).
 
 ## Privacy
 
@@ -206,25 +232,19 @@ recording-consent norms.
 
 1. Source configuration, ledger, `file_drop` dry run. **Built.**
 2. a. Take in one Wispr Flow recording: parse, keep 90 days, duplicates.
-   b. Connect, disconnect and fetch from Wispr Flow.
+   b. Connect, disconnect, list and release Wispr Flow recordings.
    c. Extraction and the proposal store with versioned approval.
 3. Gemini notes through the same path.
-4. Scheduled sweep and digest line.
+4. Nightly list and digest line.
 
 Deferred: Zoom adapter. Out of scope: Twilio call recordings.
 
 Each slice ships something usable alone.
 
-## Open questions
-
-- **Which recordings are health-related?** Proposed: a sweep first lists new
-  recordings by title and date and fetches nothing else. The owner releases
-  each one, keeps it link-only, or leaves it. Anything that looks
-  health-related is marked in the list. The alternative, a model reading each
-  transcript to decide, sends the sensitive ones to the model.
-
 ## Decisions (owner, 2026-12-23)
 
+- **List first.** No transcript is fetched until the owner releases that
+  recording, having seen its title, date and participants.
 - **Review is proposal by proposal.** A sweep's proposals are shown together,
   and each one is approved or rejected on its own.
 - **Originals are kept for 90 days**, counted from when they were fetched, then

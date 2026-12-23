@@ -1867,8 +1867,10 @@ installer. The application code it installs still runs as the service account.
 and the server fetches from them itself. For Wispr Flow it holds each person's
 sign-in (OAuth authorization code with PKCE, so the shared server needs a public
 callback). Source configuration holds no credential, and a locator accepts only
-an allow-listed key per kind. A scheduled sweep stages proposals; nothing is
-filed until a person approves each one. Fetched originals are kept 90 days.
+an allow-listed key per kind. A sweep lists new recordings by title, date and
+participants and fetches no transcript until the person releases that one.
+Released recordings yield proposals; nothing is filed until a person approves
+each one. Fetched originals are kept 90 days.
 Extraction counts against the tenant's spend. Design:
 [`TRANSCRIPT-SOURCES-DESIGN.md`](TRANSCRIPT-SOURCES-DESIGN.md).
 
