@@ -1815,6 +1815,13 @@ Dossier flows, reviewed-community distribution/revocation, contribution CI,
 and migration of old interview entry points remain separate rollout stages.
 
 
+**RFC-091 extension: handoff cards (#682).** A `handoff` card offers declared
+routes and takes no answer. The engine owns the closed route table (`reactions`,
+`values`), including the target tool and message, so a loop file still cannot
+supply a tool call. The Values loop uses it to make the existing Perspectives
+interview discoverable. That interview is not migrated: `interview_react` stays
+the only writer of its evidence, and the loop reads progress without writing it.
+
 **RFC-091 privacy clarification (PR #653; maintainer-confirmed).** Loop capture
 confirmation also governs Wingman's diagnostic copies. Transcript harvesting
 pre-scans for loop activity and imports only content-free event metadata for

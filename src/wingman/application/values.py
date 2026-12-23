@@ -335,6 +335,21 @@ def _eligible_items(
     ]
 
 
+def evidence_status(
+    storage: Storage, persona_id: str | None, view: ValueView = ValueView.CHARACTER
+) -> dict[str, int | bool]:
+    """How far a scope is from the minimum-data floor. No model call."""
+    eligible = _eligible_items(storage, persona_id, view)
+    subtypes = len({item.subtype for item in eligible})
+    return {
+        "ready": len(eligible) >= MIN_ITEMS and subtypes >= MIN_SUBTYPES,
+        "items": len(eligible),
+        "items_needed": max(0, MIN_ITEMS - len(eligible)),
+        "subtypes": subtypes,
+        "subtypes_needed": max(0, MIN_SUBTYPES - subtypes),
+    }
+
+
 def _validate_proposal(
     proposal: ValueAxisProposal, eligible: dict[str, ProfileItem]
 ) -> tuple[list[ValueAxis], list[RejectedAxis]]:

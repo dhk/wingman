@@ -10,6 +10,16 @@ committed static file rather than a live git read.
 from __future__ import annotations
 
 CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
+    ("2026-12-22", 684, "Repair CI on main: stale provider tests, script modes, formatting"),
+    ("2026-12-21", 677, "Add stage-one interview loop engine and Goals & Friction (#652)"),
+    (
+        "2026-12-21",
+        676,
+        "Opportunity lifecycle (RFC-076) and relationships beyond people (RFC-089)",
+    ),
+    ("2026-12-21", 675, "Retire per-account (shape B) process commands (#617)"),
+    ("2026-12-21", 674, "Remove personal email from transcript test fixture (#612)"),
+    ("2026-12-21", 673, "fix: include recent undated writing in POV selection (#649)"),
     ("2026-12-20", 671, "feat(usage): operator spend-threshold digest (#667)"),
     (
         "2026-12-20",
@@ -954,7 +964,7 @@ CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
 # runtime against the running build's own hatch-vcs-embedded commit hash
 # (wingman.domain.changelog.staleness_note) so the tool can say when its
 # own data is known to be behind, instead of reporting a confident zero.
-GENERATED_FROM_COMMIT = "ceb89992b17bb12ea3059ade821c5e5249231ef4"
+GENERATED_FROM_COMMIT = "47337f4600adf68085b669b5c65d986123e4b55a"
 
 # Commits past the most recent tag at that same sha (#202, #228 review).
 # The sha above is an IDENTITY — what the self-consistency test
@@ -964,4 +974,4 @@ GENERATED_FROM_COMMIT = "ceb89992b17bb12ea3059ade821c5e5249231ef4"
 # This distance survives being committed and is the same number a
 # version's '.devN' carries, so staleness_note can subtract the two and
 # say how many merges are missing. -1 means 'cannot verify'.
-GENERATED_FROM_DISTANCE = 146
+GENERATED_FROM_DISTANCE = 159
