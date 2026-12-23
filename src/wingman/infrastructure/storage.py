@@ -40,6 +40,7 @@ from wingman.domain.subject import (
     SubjectObjective,
     SubjectRef,
 )
+from wingman.domain.transcript_source import TranscriptSource
 from wingman.domain.values import ValueProfile, ValueView
 from wingman.infrastructure.usage_ledger import (
     MODEL_USAGE_INDEX_SQL,
@@ -373,6 +374,21 @@ CREATE TABLE IF NOT EXISTS delivered_messages (
     message_id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
     delivered_at TEXT NOT NULL
+);
+-- Configured transcript sources and what each has already offered (RFC-094).
+-- Removing a source keeps its ledger, so re-adding it does not re-propose.
+CREATE TABLE IF NOT EXISTS transcript_sources (
+    source_id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS transcript_sources_ledger (
+    source_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    person_ids TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (source_id, external_id)
 );
 """
     + MODEL_USAGE_SCHEMA
@@ -2067,6 +2083,37 @@ class Storage:
             (company_key,),
         )
         return [CompanySource.model_validate_json(row[0]) for row in cursor.fetchall()]
+
+    def save_transcript_source(self, source: TranscriptSource) -> None:
+        self._conn.execute(
+            "INSERT INTO transcript_sources (source_id, payload) VALUES (?, ?)"
+            " ON CONFLICT(source_id) DO UPDATE SET payload = excluded.payload",
+            (source.source_id, source.model_dump_json()),
+        )
+        self._conn.commit()
+
+    def get_transcript_source(self, source_id: str) -> TranscriptSource | None:
+        row = self._conn.execute(
+            "SELECT payload FROM transcript_sources WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        return TranscriptSource.model_validate_json(row[0]) if row else None
+
+    def list_transcript_sources(self) -> list[TranscriptSource]:
+        cursor = self._conn.execute("SELECT payload FROM transcript_sources ORDER BY source_id")
+        return [TranscriptSource.model_validate_json(row[0]) for row in cursor.fetchall()]
+
+    def delete_transcript_source(self, source_id: str) -> None:
+        self._conn.execute("DELETE FROM transcript_sources WHERE source_id = ?", (source_id,))
+        self._conn.commit()
+
+    def transcript_ledger_hash(self, source_id: str, external_id: str) -> str | None:
+        """The content hash last recorded for this item, if it has been fetched."""
+        row = self._conn.execute(
+            "SELECT content_hash FROM transcript_sources_ledger"
+            " WHERE source_id = ? AND external_id = ?",
+            (source_id, external_id),
+        ).fetchone()
+        return str(row[0]) if row else None
 
     def save_research_snapshot(self, snapshot: ResearchSnapshot) -> None:
         """One snapshot per (company, url): refreshed, not archived."""

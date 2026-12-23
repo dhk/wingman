@@ -111,6 +111,7 @@ def test_all_tools_are_registered() -> None:
         "watchlist",
         "backup",
         "company_source",
+        "transcript_sources",
         "company_research",
         "company_score_board",
         "company_pov",

@@ -201,6 +201,11 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `watchlist remove` | `watchlist` |  |
 | cli | `watchlist run` | `watchlist` |  |
 | cli | `watchlist show` | `watchlist` |  |
+| cli | `transcripts sources add` | `transcript_sources` |  |
+| cli | `transcripts sources list` | `transcript_sources` |  |
+| cli | `transcripts sources remove` | `transcript_sources` |  |
+| cli | `transcripts sources test` | `transcript_sources` |  |
+| cli | `transcripts sources update` | `transcript_sources` |  |
 | mcp | `action_triage` | `actions done`, `actions list`, `actions mute`, `actions snooze`, `actions unmute` |  |
 | mcp | `answer_bank` | `answers find`, `answers list`, `answers rm`, `answers save`, `answers show` |  |
 | mcp | `artifacts` | `artifacts forget`, `artifacts list`, `artifacts remember`, `artifacts show`, `artifacts stale` |  |
@@ -332,3 +337,4 @@ are mechanically checked; their semantic accuracy still needs review.
 | mcp | `loop_answer` | `loop answer` | Same preview, confirm and exit transitions. |
 
 | cli | `loop validate` |  | Deliberately local authoring and CI validation of files; no remote arbitrary-path read tool. |
+| mcp | `transcript_sources` | `transcripts sources add`, `transcripts sources list`, `transcripts sources remove`, `transcripts sources test`, `transcripts sources update` |  |

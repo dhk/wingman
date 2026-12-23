@@ -172,6 +172,13 @@ from wingman.application.telemetry_summary import (
 from wingman.application.telemetry_summary import (
     summarize as summarize_telemetry,
 )
+from wingman.application.transcript_sources import (
+    add_source,
+    check_source,
+    list_sources,
+    remove_source,
+    update_source,
+)
 from wingman.application.triage import (
     current_digest,
     done_action,
@@ -4943,6 +4950,60 @@ def company_source(
 
 
 @server.tool()
+def transcript_sources(
+    action: str,
+    source_id: str = "",
+    kind: str = "",
+    enabled: bool | None = None,
+    lookback_days: int | None = None,
+    folder: str | None = None,
+    drive_query: str | None = None,
+) -> str:
+    """Configure where call transcripts come from: action is list, add, update, remove, or test.
+
+    kind is wispr_flow (optional folder), gemini_drive (optional drive_query) or
+    file_drop (reads only the workspace's own drop folder). No credentials are
+    stored: connectors are signed in on the client. 'test' is a dry run that
+    saves nothing; only file_drop can be tested so far. Nothing here fetches,
+    extracts or files a transcript.
+    """
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    given = {"folder": folder, "drive_query": drive_query}
+    locator = {key: value for key, value in given.items() if value is not None}
+    try:
+        with Storage(config.db_path) as storage:
+            if action == "list":
+                return list_sources(storage)
+            if action == "add":
+                return add_source(
+                    source_id,
+                    kind,
+                    storage,
+                    config,
+                    enabled=True if enabled is None else enabled,
+                    lookback_days=14 if lookback_days is None else lookback_days,
+                    locator=locator,
+                )
+            if action == "update":
+                return update_source(
+                    source_id,
+                    storage,
+                    enabled=enabled,
+                    lookback_days=lookback_days,
+                    locator=locator or None,
+                )
+            if action == "remove":
+                return remove_source(source_id, storage)
+            if action == "test":
+                return check_source(source_id, storage, config)
+    except (IngestError, OSError) as exc:
+        return f"transcript_sources failed: {exc}"
+    return f"unknown action {action!r}; use list, add, update, remove, or test."
+
+
+@server.tool()
 def company_manage(action: str, name: str, new_name: str = "") -> str:
     """Rename or delete a company. action is 'rename', 'delete', or 'delete-dossier'.
 
@@ -5949,9 +6010,9 @@ def _instrument_tools() -> None:
                 "corpus_add",
                 "corpus_list",
             }
-            journal_args = (
-                {"content": "[file import arguments withheld]"} if file_import else kwargs
-            )
+            # Folder names, queries and file titles are as private as the files.
+            private = file_import or __name == "transcript_sources"
+            journal_args = {"content": "[file import arguments withheld]"} if private else kwargs
             try:
                 result = __original(*args, **kwargs)
             except Exception as exc:
@@ -5961,7 +6022,7 @@ def _instrument_tools() -> None:
                     __name,
                     {
                         "args": journal_args,
-                        "error": type(exc).__name__ if file_import else str(exc),
+                        "error": type(exc).__name__ if private else str(exc),
                     },
                     outcome="error",
                     duration_ms=int((time.monotonic() - started) * 1000),
@@ -5978,7 +6039,7 @@ def _instrument_tools() -> None:
                 __name,
                 {
                     "args": journal_args,
-                    "result": "[file import output withheld]" if file_import else result,
+                    "result": "[file import output withheld]" if private else result,
                 },
                 outcome="ok",
                 duration_ms=int((time.monotonic() - started) * 1000),

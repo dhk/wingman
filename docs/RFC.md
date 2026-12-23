@@ -1860,3 +1860,20 @@ installer. The application code it installs still runs as the service account.
 **Why the models only propose.** This applies invariant 5, as RFC-083 does. A finding reaches the report only if it cites a file and a line the model was shown. Its quoted evidence is then located in the file, and the finding is marked verified, relocated or unverified. Nothing in the workflow approves, blocks or merges. Token counts are stored raw and priced at read time (RFC-084).
 
 **Open until used.** How useful the findings are in practice, measured by the share a human accepts. Whether a second model family as cross-check is worth its cost. Whether this should become an open-weight reviewer option in the RFC-083 loop. Promote this to a durable decision, or remove it, after a few full reviews.
+
+## RFC-094: Transcript sources, configured on the server and fetched by the client — Durable decision
+
+**Decision.** Wingman stores which apps a person's call transcripts come from;
+the client, which holds the connector sign-ins, does the fetching. No source
+holds a credential, and a locator accepts only an allow-listed key per kind. A
+scheduled sweep stages proposals; nothing is filed until a person approves each
+one. Fetched originals are kept 90 days. Extraction counts against the tenant's
+spend. Design: [`TRANSCRIPT-SOURCES-DESIGN.md`](TRANSCRIPT-SOURCES-DESIGN.md).
+
+**Why `file_drop` has no path setting.** The shared process serves many tenants,
+so a configurable directory would read server files. It reads only
+`inbox/transcript-drop/<source id>/` in the tenant's own workspace.
+
+**Built so far (slice 1).** Source configuration, the ledger table and the dry
+run for `file_drop`. Nothing is fetched, extracted or filed yet, and the 90-day
+deletion arrives with the slice that first stores an original.
