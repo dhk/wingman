@@ -67,12 +67,34 @@ def _original_path(config: Config, source_id: str, content_hash: str) -> str:
 
 
 def purge_expired(config: Config, storage: Storage, now: datetime) -> int:
-    """Delete originals fetched more than 90 days ago; keep their record."""
+    """Delete originals fetched more than 90 days ago; keep their record.
+
+    Files are also swept by their own age: a forced restore of an older backup
+    leaves originals behind that the database no longer knows about.
+    """
+    cutoff = (now - RETENTION).timestamp()
+    for path in (config.inbox_dir / ORIGINALS_DIR).glob("*/*.json"):
+        if path.stat().st_mtime < cutoff:
+            path.unlink(missing_ok=True)
     expired = storage.transcript_originals_fetched_before(now - RETENTION)
     for source_id, external_id, content_hash in expired:
         (config.inbox_dir / _original_path(config, source_id, content_hash)).unlink(missing_ok=True)
         storage.expire_transcript_original(source_id, external_id, content_hash)
     return len(expired)
+
+
+def _delete_originals(config: Config, source_id: str, external_id: str) -> None:
+    """Every stored version of one recording, whether or not the database lists it.
+
+    A file that cannot be read cannot be ruled out, so it goes too.
+    """
+    for path in (config.inbox_dir / ORIGINALS_DIR / source_id).glob("*.json"):
+        try:
+            stored = json.loads(path.read_bytes())["external_id"]
+        except (ValueError, KeyError, TypeError):
+            stored = external_id
+        if stored == external_id:
+            path.unlink(missing_ok=True)
 
 
 def _names(attendees: list[str]) -> set[str]:
@@ -114,12 +136,11 @@ def intake(source_id: str, data: object, storage: Storage, config: Config, *, no
     if meeting.link_only:
         record = {"link": meeting.link, "date": meeting.started_at.date().isoformat()}
         content_hash = hashlib.sha256(json.dumps(record).encode()).hexdigest()
-        earlier = storage.keep_transcript_link_only(
+        # Files first: if a delete fails, the database still tracks them.
+        _delete_originals(config, source_id, meeting.external_id)
+        storage.keep_transcript_link_only(
             source_id, meeting.external_id, meeting.link, record["date"]
         )
-        for old_hash in earlier:
-            path = config.inbox_dir / _original_path(config, source_id, old_hash)
-            path.unlink(missing_ok=True)
         storage.record_transcript(source_id, meeting.external_id, content_hash, now, "link_only")
         return f"Kept the link only for {name}. No title or content was stored."
 

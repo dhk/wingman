@@ -1,6 +1,7 @@
 """Taking in a recording, and deleting its original after 90 days (RFC-094)."""
 
 import json
+import os
 import tarfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from wingman.application.backup import create_backup
+from wingman.application.backup import create_backup, restore_backup
 from wingman.application.focus import NothingEnrolledError, overnight_run
 from wingman.application.ingest import IngestError
 from wingman.application.transcript_intake import intake, parse_wispr, purge_expired
@@ -175,3 +176,49 @@ def test_a_missing_original_can_be_fetched_again(
     assert "Stored wispr/m1" in intake("wispr", meeting(), storage, config, now=later)
     assert len(originals(config)) == 1
     assert purge_expired(config, storage, later + timedelta(days=89)) == 0
+
+
+def test_a_failed_delete_is_finished_on_retry(
+    config: Config, storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    intake("wispr", meeting(), storage, config, now=NOW)
+    with monkeypatch.context() as broken:
+
+        def refuse(path: Path, missing_ok: bool = False) -> None:
+            raise PermissionError("busy")
+
+        broken.setattr(Path, "unlink", refuse)
+        with pytest.raises(PermissionError):
+            intake("wispr", meeting(link_only=True), storage, config, now=NOW)
+    intake("wispr", meeting(link_only=True), storage, config, now=NOW)
+    assert originals(config) == []
+
+
+def _restore_from_before_the_intake(config: Config, storage: Storage, tmp_path: Path) -> None:
+    """An older database comes back; the newer original stays on disk."""
+    report = create_backup(config, tmp_path / "backups")
+    intake("wispr", meeting(), storage, config, now=NOW)
+    storage.close()
+    restore_backup(Path(report.path), config, force=True)
+
+
+def test_an_original_the_database_forgot_still_expires(
+    config: Config, storage: Storage, tmp_path: Path
+) -> None:
+    _restore_from_before_the_intake(config, storage, tmp_path)
+    fetched = NOW.timestamp()
+    os.utime(originals(config)[0], (fetched, fetched))
+    with Storage(config.db_path) as restored:
+        purge_expired(config, restored, NOW + timedelta(days=89))
+        assert len(originals(config)) == 1
+        purge_expired(config, restored, NOW + timedelta(days=91))
+    assert originals(config) == []
+
+
+def test_link_only_deletes_an_original_the_database_forgot(
+    config: Config, storage: Storage, tmp_path: Path
+) -> None:
+    _restore_from_before_the_intake(config, storage, tmp_path)
+    with Storage(config.db_path) as restored:
+        intake("wispr", meeting(link_only=True), restored, config, now=NOW)
+    assert originals(config) == []
