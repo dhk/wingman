@@ -971,3 +971,16 @@ def test_copy_error_is_live_only_and_covers_bad_paths(
         report = overnight_run(config, storage, out_dir=out_dir)
     assert (report.additional_copy_error is None) == (out_dir is None)
     assert "additional_copy_error" not in report.model_dump_json()
+
+
+def test_latest_digest_orders_same_second_suffixes_as_numbers(workspace: Path) -> None:
+    from datetime import UTC, datetime
+
+    from wingman.application.focus import _write_new_digest, latest_digest
+
+    config = load_config()
+    digest_dir = config.reports_dir / "digests"
+    digest_dir.mkdir(parents=True, exist_ok=True)
+    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    paths = [_write_new_digest(digest_dir, now, str(run)) for run in range(10)]
+    assert latest_digest(config) == paths[-1]

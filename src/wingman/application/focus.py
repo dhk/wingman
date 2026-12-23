@@ -880,8 +880,7 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
 def _write_new_digest(digest_dir: Path, now: datetime, content: str) -> Path:
     """Write a dated digest without overwriting one from the same second.
 
-    The suffix starts with '_' so it sorts after the unsuffixed name, which
-    keeps 'latest_digest' right.
+    'latest_digest' orders the '_N' suffix as a number.
     """
     stem = f"overnight-{now.strftime('%Y%m%dT%H%M%SZ')}"
     path = digest_dir / f"{stem}.md"
@@ -896,13 +895,18 @@ def _write_new_digest(digest_dir: Path, now: datetime, content: str) -> Path:
             path = digest_dir / f"{stem}_{number}.md"
 
 
+def _digest_order(path: Path) -> tuple[str, int]:
+    """Sort key: timestamp, then same-second run number ('_10' after '_9')."""
+    stamp, _, number = path.stem.partition("_")
+    return stamp, int(number) if number.isdigit() else 1
+
+
 def latest_digest(config: Config) -> Path | None:
     """The newest dated digest in the default location, or None."""
     digest_dir = config.reports_dir / "digests"
     if not digest_dir.exists():
         return None
-    candidates = sorted(digest_dir.glob("overnight-*.md"))
-    return candidates[-1] if candidates else None
+    return max(digest_dir.glob("overnight-*.md"), key=_digest_order, default=None)
 
 
 def json_digest(config: Config, storage: Storage) -> str:
