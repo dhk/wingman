@@ -98,3 +98,17 @@ actions tied to the current ChatGPT user. Leave public content anonymous.
 
 - [vinext Documentation](https://github.com/cloudflare/vinext)
 - [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+
+## Hosting on Vercel
+
+The site also builds as a plain Next.js app, which is what Vercel uses
+(`vercel.json`). The vinext and Cloudflare setup above is left in place.
+
+```bash
+npx next build --webpack && npx next start
+```
+
+In Vercel, set the project's Root Directory to `website`. Leave "Include source
+files outside of the Root Directory" on: `/releases` reads `docs/RELEASES.md`.
+There is no sign-in; everything on the site is public. The `BASIC_AUTH_*` gate
+lives in the Cloudflare worker and does not apply on Vercel.
