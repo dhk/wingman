@@ -226,7 +226,8 @@ class OvernightReport(BaseModel):
     needs_attention: int = 0
     targets: list[OvernightTarget] = Field(default_factory=list)
     actions: list[ActionItem] = Field(default_factory=list)
-    additional_copy_error: str | None = None
+    # Live run only: the canonical JSON is written before the copy is tried.
+    additional_copy_error: str | None = Field(default=None, exclude=True)
 
 
 _MAX_ACTIONS = 10
@@ -827,9 +828,8 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
 
     digest_dir = (config.reports_dir / "digests").resolve()
     digest_dir.mkdir(parents=True, exist_ok=True)
-    digest_path = digest_dir / f"overnight-{now.strftime('%Y%m%dT%H%M%SZ')}.md"
     content = "\n".join(lines) + "\n"
-    digest_path.write_text(content, encoding="utf-8")
+    digest_path = _write_new_digest(digest_dir, now, content)
     # A stable pointer for editors, scripts, and habit: always the newest digest.
     (digest_dir / "latest.md").write_text(content, encoding="utf-8")
     # The pretty twin: same run data in the design system, action list first.
@@ -869,7 +869,7 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
                     payload = source.read_bytes()
                     (copy_dir / source.name).write_bytes(payload)
                     (copy_dir / ("latest" + suffix)).write_bytes(payload)
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             report.additional_copy_error = (
                 f"additional digest copy failed for {out_dir}: {exc}; canonical digest is "
                 f"preserved at {digest_path}. Read it with 'wingman digest' or copy it manually. "
@@ -880,13 +880,36 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
     return report
 
 
+def _write_new_digest(digest_dir: Path, now: datetime, content: str) -> Path:
+    """Write a dated digest without overwriting one from the same second.
+
+    'latest_digest' orders the '_N' suffix as a number.
+    """
+    stem = f"overnight-{now.strftime('%Y%m%dT%H%M%SZ')}"
+    path = digest_dir / f"{stem}.md"
+    number = 1
+    while True:
+        try:
+            with path.open("x", encoding="utf-8") as output:
+                output.write(content)
+            return path
+        except FileExistsError:
+            number += 1
+            path = digest_dir / f"{stem}_{number}.md"
+
+
+def _digest_order(path: Path) -> tuple[str, int]:
+    """Sort key: timestamp, then same-second run number ('_10' after '_9')."""
+    stamp, _, number = path.stem.partition("_")
+    return stamp, int(number) if number.isdigit() else 1
+
+
 def latest_digest(config: Config) -> Path | None:
     """The newest dated digest in the default location, or None."""
     digest_dir = config.reports_dir / "digests"
     if not digest_dir.exists():
         return None
-    candidates = sorted(digest_dir.glob("overnight-*.md"))
-    return candidates[-1] if candidates else None
+    return max(digest_dir.glob("overnight-*.md"), key=_digest_order, default=None)
 
 
 def json_digest(config: Config, storage: Storage) -> str:
