@@ -1890,3 +1890,11 @@ so a configurable directory would read server files. It reads only
 **Built so far (slice 1).** Source configuration, the ledger table and the dry
 run for `file_drop`. Nothing is fetched, extracted or filed yet, and the 90-day
 deletion arrives with the slice that first stores an original.
+
+**Slice 2a.** `wingman transcripts intake` takes one Wispr Flow recording as a
+JSON file, keeps the original for 90 days, defers one that is not ready, keeps a
+health-related one as a link only, and flags a probable duplicate. Originals are
+left out of backups. Expiry runs on intake and in the overnight run.
+
+**No MCP counterpart for intake.** The server is to fetch recordings itself, so
+that a model never carries transcript text.
