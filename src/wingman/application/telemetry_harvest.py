@@ -139,8 +139,11 @@ def harvest_transcript(path: Path, config: Config) -> HarvestReport:
             kind = obj.get("type")
             content = message.get("content")
             if kind == "user":
+                # Client-added turns and subagent prompts are not typed by anyone.
+                injected = bool(obj.get("isMeta") or obj.get("isSidechain"))
                 for text in _texts(content):
-                    emit("user-message", {"text": text}, ts)
+                    payload = {"text": text, "injected": True} if injected else {"text": text}
+                    emit("user-message", payload, ts)
             elif kind == "assistant":
                 for text in _texts(content):
                     emit("assistant-message", {"text": text}, ts)

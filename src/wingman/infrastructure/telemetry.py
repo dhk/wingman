@@ -214,6 +214,53 @@ def list_events(config: Config, limit: int = 50) -> list[dict[str, Any]]:
         connection.close()
 
 
+#: Text a client puts in the user's turn that the user did not type.
+_INJECTED_PREFIXES = (
+    "<system-reminder>",
+    "<local-command-",
+    "<command-",
+    "<task-notification>",
+    "<bash-",
+    "Caveat: The messages below",
+    "[Request interrupted",
+)
+
+
+def list_typed(config: Config, limit: int = 50) -> list[dict[str, Any]]:
+    """The last 'limit' things the user typed, oldest first.
+
+    Only harvested transcripts carry typed text: an MCP client sends Wingman
+    tool calls, never the words that led to them.
+    """
+    typed: list[dict[str, Any]] = []
+    for event in iter_events(config):
+        if event["name"] != "user-message":
+            continue
+        payload = event["payload"]
+        text = str(payload.get("text") or payload.get("content") or "").strip()
+        if not text or payload.get("injected") or text.startswith(_INJECTED_PREFIXES):
+            continue
+        typed.append({"ts": event["ts"], "source": payload.get("source", ""), "text": text})
+    return typed[-limit:]
+
+
+def render_typed(entries: list[dict[str, Any]]) -> str:
+    """Typed messages in order, with a heading each time the transcript changes."""
+    if not entries:
+        return (
+            "No typed messages recorded. They come only from harvested Claude Code "
+            "transcripts ('wingman telemetry harvest-transcript')."
+        )
+    lines: list[str] = []
+    source = None
+    for entry in entries:
+        if entry["source"] != source:
+            source = entry["source"]
+            lines.append(f"== {source or 'unknown transcript'}")
+        lines.append(f"{entry['ts']}  {entry['text']}")
+    return "\n".join(lines)
+
+
 def iter_events(config: Config) -> Iterator[dict[str, Any]]:
     """Every event, oldest first — the export order."""
     if not config.db_path.exists():

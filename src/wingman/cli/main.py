@@ -215,8 +215,10 @@ from wingman.infrastructure.telemetry import (
     list_events as telemetry_list,
 )
 from wingman.infrastructure.telemetry import (
+    list_typed,
     record_event,
     redact_argv,
+    render_typed,
 )
 from wingman.infrastructure.telemetry import (
     set_enabled as telemetry_set_enabled,
@@ -4581,10 +4583,18 @@ def telemetry_status() -> None:
 @telemetry_app.command("show")
 def telemetry_show(
     limit: int = typer.Option(20, "--limit", help="How many recent events to show."),
+    typed: bool = typer.Option(
+        False,
+        "--typed",
+        help="Only what you typed, oldest first (from harvested Claude Code transcripts).",
+    ),
 ) -> None:
     """The most recent events, newest first."""
     configure_logging()
     config = load_config()
+    if typed:
+        typer.echo(render_typed(list_typed(config, limit=max(1, limit))))
+        return
     events = telemetry_list(config, limit=limit)
     if not events:
         typer.echo("No telemetry events recorded.")
