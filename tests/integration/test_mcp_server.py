@@ -636,7 +636,7 @@ def test_status_says_when_this_workspace_cannot_call_a_model(
     model-backed tool failing. 'status' is the first thing anybody calls
     when something is wrong, and it was the one surface saying nothing
     about the only thing that was."""
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
 
     reported = status()
     assert "Model calls: UNAVAILABLE" in reported
@@ -646,7 +646,7 @@ def test_status_says_when_this_workspace_cannot_call_a_model(
     # is sitting right there.
     assert "Source records: 0" in reported
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
     assert "Model calls" not in status()
 
 
@@ -659,7 +659,7 @@ def test_status_tells_an_unfunded_tenant_the_truth_about_an_ambient_key(
     from wingman.infrastructure.config import Config, tenant_config_scope
     from wingman.infrastructure.storage import Storage
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-the-operators-own")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-the-operators-own")
     data_dir = tmp_path / "tenants" / "jordan"
     for directory in (data_dir, data_dir / "inbox", data_dir / "reports"):
         directory.mkdir(parents=True)
