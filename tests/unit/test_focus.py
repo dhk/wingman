@@ -942,3 +942,32 @@ def test_copy_failure_still_reports_run_and_pushes_drive(
     if resolve_failure:
         assert "synthetic destination resolution failure" in result.output
     assert destination.read_text() == "preserve me"
+
+
+def test_digests_from_the_same_second_do_not_overwrite(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from wingman.application.focus import _write_new_digest
+
+    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    first = _write_new_digest(tmp_path, now, "first")
+    second = _write_new_digest(tmp_path, now, "second")
+    assert first.read_text(encoding="utf-8") == "first"
+    assert second.read_text(encoding="utf-8") == "second"
+    assert max(tmp_path.glob("overnight-*.md")) == second
+
+
+@pytest.mark.parametrize("out_dir", [None, Path("bad\x00path")])
+def test_copy_error_is_live_only_and_covers_bad_paths(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, out_dir: Path | None
+) -> None:
+    import wingman.application.people as people_module
+
+    config = load_config()
+    monkeypatch.setattr(people_module, "fetch_url", lambda url: FEED)
+    with Storage(config.db_path) as storage:
+        add_person("Jane Author", storage, substack_url="https://jane.substack.com")
+        storage.watchlist_add(OVERNIGHT_LIST, "person", "Jane Author")
+        report = overnight_run(config, storage, out_dir=out_dir)
+    assert (report.additional_copy_error is None) == (out_dir is None)
+    assert "additional_copy_error" not in report.model_dump_json()
