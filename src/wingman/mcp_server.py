@@ -215,7 +215,7 @@ from wingman.infrastructure.telemetry import (
 from wingman.infrastructure.telemetry import (
     list_events as telemetry_list,
 )
-from wingman.infrastructure.telemetry import record_event
+from wingman.infrastructure.telemetry import list_typed, record_event, render_typed
 from wingman.infrastructure.tenants import Tenant
 from wingman.providers.base import CapabilityClass, ProviderError
 from wingman.providers.embeddings import EmbeddingError
@@ -5719,8 +5719,13 @@ def telemetry(
     gap_minutes: float = DEFAULT_GAP_MINUTES,
     top: int = DEFAULT_TOP_N,
 ) -> str:
-    """The opt-in local usage journal (RFC-023): action is 'status', 'show', or
-    'summary'.
+    """The opt-in local usage journal (RFC-023): action is 'status', 'show',
+    'typed', or 'summary'.
+
+    'typed' returns only what the user typed, oldest first. It comes from
+    harvested Claude Code transcripts alone: sessions in other clients send
+    tool calls, not the user's words, so say so rather than implying the list
+    is complete.
 
     'show' returns recent events — CLI invocations, MCP tool calls with
     their arguments and results, harvested transcript messages. 'summary'
@@ -5751,13 +5756,15 @@ def telemetry(
                 f"   {payload[:300]}{'…' if len(payload) > 300 else ''}"
             )
         return "\n".join(lines)
+    if action == "typed":
+        return render_typed(list_typed(config, limit=max(1, min(limit, 100))))
     if action == "summary":
         try:
             summary = summarize_telemetry(config, gap_minutes=gap_minutes, top_n=max(1, top))
         except ValueError as exc:
             return f"telemetry summary failed: {exc}"
         return render_summary(summary)
-    return f"unknown action {action!r}; use status, show, or summary."
+    return f"unknown action {action!r}; use status, show, typed, or summary."
 
 
 @server.tool()

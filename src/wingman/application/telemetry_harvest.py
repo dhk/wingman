@@ -23,7 +23,12 @@ from pydantic import BaseModel, Field
 from wingman.application.ingest import IngestError
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.logs import get_logger
-from wingman.infrastructure.telemetry import is_enabled, is_loop_operation, record_event
+from wingman.infrastructure.telemetry import (
+    WITHHELD_CONTENT,
+    is_enabled,
+    is_loop_operation,
+    record_event,
+)
 
 _logger = get_logger("application.telemetry_harvest")
 
@@ -95,7 +100,7 @@ def harvest_transcript(path: Path, config: Config) -> HarvestReport:
 
     def emit(kind: str, payload: dict[str, Any], ts: str | None) -> None:
         if report.content_withheld:
-            payload = {"content": "[interview-loop transcript content withheld]"}
+            payload = {"content": WITHHELD_CONTENT}
         payload["source"] = source
         if record_event(config, "transcript", kind, payload, ts=ts):
             report.imported += 1
@@ -139,8 +144,11 @@ def harvest_transcript(path: Path, config: Config) -> HarvestReport:
             kind = obj.get("type")
             content = message.get("content")
             if kind == "user":
+                # Client-added turns and subagent prompts are not typed by anyone.
+                injected = bool(obj.get("isMeta") or obj.get("isSidechain"))
                 for text in _texts(content):
-                    emit("user-message", {"text": text}, ts)
+                    payload = {"text": text, "injected": True} if injected else {"text": text}
+                    emit("user-message", payload, ts)
             elif kind == "assistant":
                 for text in _texts(content):
                     emit("assistant-message", {"text": text}, ts)

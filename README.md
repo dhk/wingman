@@ -146,7 +146,8 @@ retention-pruned tarballs safe to put in a synced folder. `wingman sync`
 is the light daily fetch-and-embed. `wingman telemetry on` starts an
 opt-in, local-only usage journal (CLI invocations, MCP tool traffic,
 harvested Claude transcripts — RFC-023); `telemetry show/export` read it
-back. Default off; nothing is ever transmitted.
+back. `telemetry show --typed` lists only what you typed, from harvested
+Claude Code transcripts (other clients never send Wingman your words). Default off; nothing is ever transmitted.
 
 ## Use from Claude (MCP)
 
