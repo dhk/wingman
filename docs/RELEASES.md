@@ -4,6 +4,78 @@ Newest first. Versions are git tags; `wingman --version` reports the build
 you are running (hatch-vcs). Full decision history lives in
 [`RFC.md`](RFC.md).
 
+## Unreleased — since v0.6.0, as of 2026-12-23
+
+v0.6.0 took other people's material in. Since then the work has been letting
+people in safely: signing in instead of holding a secret link, one model key per
+person, and seeing what it costs.
+
+### Signing in replaces secret links
+
+- **Invite-only sign-in on the shared service (RFC-081).** A verified sign-in,
+  not a private URL, selects a person's workspace. An operator can invite by
+  email address, and the person is let in the first time they sign in with that
+  verified address.
+- **Old private links can be retired** one person at a time, and restored.
+- **Invite and approve from chat (RFC-085, RFC-086).** A designated super user
+  manages invites from a Claude session. Approving from chat needs an optional
+  helper installed on the server.
+- **Funding is chosen with the invite (RFC-087)**, off unless asked for.
+- **The per-account server setup is retired.** Everyone on a shared box uses
+  the shared service.
+
+### Keys and cost
+
+- **All language-model use goes through OpenRouter (RFC-088).** Onboarding asks
+  for one key.
+- **Model use is recorded per person (RFC-084)**, with no content, and shown as
+  estimated spend. An operator can list who is above a threshold. Nothing is cut
+  off automatically.
+- `wingman keys where` and `keys validate` find the key actually being spent,
+  and `status` reports a key the provider refused, not only a missing one.
+
+### New in the conversation
+
+- **A front door and a demo.** `wingman_flow` orients a new person;
+  `wingman_demo` walks through Wingman with no setup and no network.
+- **Guided interview loops (RFC-091).** Short card-by-card interviews, starting
+  with Goals & Friction and Values. Captures are saved only when confirmed.
+- **An opportunity lifecycle (RFC-076).** Seven stages from assessed to offer,
+  rejected or withdrawn, changed only when you say so.
+- **Relationships beyond people (RFC-089).** Notes and objectives can belong to
+  a company, opportunity, initiative or piece of content.
+- **Rubrics and a gap map.** See what your profile can and cannot evidence
+  against an engineering ladder.
+- **Good and bad examples (RFC-074)**, each saved with the reason.
+- **Relationship-log entries say what they are (RFC-073):** observed, in real
+  words, or endorsed, a draft you confirmed.
+
+### Research, digest and jobs
+
+- The whole current job board is scored, not only new postings, and Ashby
+  postings are read through Ashby's public API.
+- Research sources can be paused; failures that persist are raised; a missing
+  feed falls back to the publication's index page.
+- Digest actions can be completed without hiding later evidence.
+- The overnight run no longer fails outright when only some targets fail.
+
+### Fixes to your own record
+
+- A transcription error in document-sourced evidence can be corrected (RFC-078).
+- LinkedIn contacts are updated rather than duplicated.
+- Completeness counts the people and companies you follow, not every contact.
+
+### Running a server
+
+- The shared service can redeploy itself nightly when `main` has moved
+  (RFC-092), once an operator installs the timer.
+- `wg reload` applies registry changes without a restart.
+
+### Started, not yet usable
+
+- **Call transcript sources (RFC-094).** You can configure sources and do a dry
+  run on dropped files. Fetching from Wispr Flow is not built yet.
+
 ## v0.6.0 — 2026-08-13
 
 If v0.5.0 was about running wingman *for* other people, v0.6.0 is about

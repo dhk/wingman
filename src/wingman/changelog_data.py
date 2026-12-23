@@ -10,6 +10,19 @@ committed static file rather than a live git read.
 from __future__ import annotations
 
 CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
+    ("2026-12-23", 699, "build(website): let Vercel build the site as plain Next.js"),
+    ("2026-12-23", 698, "feat(website): release notes page rendered from docs/RELEASES.md"),
+    ("2026-12-23", 691, "Take in a Wispr Flow recording, keeping the original 90 days (slice 2a)"),
+    ("2026-12-23", 696, "docs: replace the two-secret-link setup instructions with sign-in"),
+    ("2026-12-23", 695, "docs: release notes for everything since v0.6.0"),
+    ("2026-12-23", 694, "docs: the server signs in to Wispr Flow and fetches transcripts"),
+    ("2026-12-23", 693, "docs: establish the Wingman job-search experience charter v1"),
+    ("2026-12-23", 687, "docs: add the sweep's not-ready and health-related rules"),
+    ("2026-12-23", 686, "Add transcript source configuration and dry run (slice 1)"),
+    ("2026-12-23", 651, "docs: design for configurable transcript sources and sweep"),
+    ("2026-12-23", 680, "Redeploy the shared process nightly when main has moved"),
+    ("2026-12-23", 681, "Add open-weight whole-repository code review (#654, resolved)"),
+    ("2026-12-23", 683, "Add values interview loop that hands off to Perspectives (#682)"),
     ("2026-12-22", 684, "Repair CI on main: stale provider tests, script modes, formatting"),
     ("2026-12-21", 677, "Add stage-one interview loop engine and Goals & Friction (#652)"),
     (
@@ -964,7 +977,7 @@ CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
 # runtime against the running build's own hatch-vcs-embedded commit hash
 # (wingman.domain.changelog.staleness_note) so the tool can say when its
 # own data is known to be behind, instead of reporting a confident zero.
-GENERATED_FROM_COMMIT = "47337f4600adf68085b669b5c65d986123e4b55a"
+GENERATED_FROM_COMMIT = "ec297f94b194e388d89c663af8d3329030a0a611"
 
 # Commits past the most recent tag at that same sha (#202, #228 review).
 # The sha above is an IDENTITY — what the self-consistency test
@@ -974,4 +987,4 @@ GENERATED_FROM_COMMIT = "47337f4600adf68085b669b5c65d986123e4b55a"
 # This distance survives being committed and is the same number a
 # version's '.devN' carries, so staleness_note can subtract the two and
 # say how many merges are missing. -1 means 'cannot verify'.
-GENERATED_FROM_DISTANCE = 159
+GENERATED_FROM_DISTANCE = 172

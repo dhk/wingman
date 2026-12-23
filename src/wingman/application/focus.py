@@ -35,6 +35,7 @@ from wingman.application.people import match_people
 from wingman.application.pipeline import MisoReport, MisoStep, make_it_so
 from wingman.application.research import add_company_source, research_company
 from wingman.application.similarity import company_key, similar_companies
+from wingman.application.transcript_intake import purge_expired
 from wingman.domain.person import Person
 from wingman.domain.relationship import RelationshipObjective
 from wingman.infrastructure.config import Config
@@ -744,6 +745,8 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
     briefs) and the enrolled targets' enumerable egress (feeds, news queries,
     approved research pages) all happen here, and nowhere implicitly.
     """
+    # Before anything can return early: retention does not wait for a watchlist.
+    purge_expired(config, storage, datetime.now(UTC))
     members = storage.watchlist_members(OVERNIGHT_LIST)
     if not members:
         raise NothingEnrolledError(

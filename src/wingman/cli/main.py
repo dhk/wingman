@@ -148,6 +148,7 @@ from wingman.application.telemetry_summary import (
 from wingman.application.telemetry_summary import (
     summarize as summarize_telemetry,
 )
+from wingman.application.transcript_intake import intake
 from wingman.application.transcript_sources import (
     add_source,
     check_source,
@@ -1868,6 +1869,25 @@ def transcript_sources_remove(source_id: str = typer.Argument(...)) -> None:
 def transcript_sources_test(source_id: str = typer.Argument(...)) -> None:
     """Dry run: what a sweep would fetch. Saves nothing."""
     _transcript_sources(lambda storage, config: check_source(source_id, storage, config), "read")
+
+
+@transcripts_app.command("intake")
+def transcripts_intake(
+    path: Path = typer.Argument(..., help="JSON file describing one recording."),
+    source_id: str = typer.Option(..., "--source", help="A configured wispr_flow source."),
+) -> None:
+    """Keep one recording's original for 90 days. Extracts and files nothing."""
+
+    from datetime import UTC, datetime
+
+    def run(storage: Storage, config: Config) -> str:
+        try:
+            data = json.loads(path.read_bytes())
+        except ValueError:
+            raise IngestError("The file is not valid JSON. Nothing was stored.") from None
+        return intake(source_id, data, storage, config, now=datetime.now(UTC))
+
+    _transcript_sources(run, "written")
 
 
 def _require_workspace(config: Config, action: str) -> None:
