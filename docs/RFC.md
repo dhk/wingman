@@ -1863,12 +1863,25 @@ installer. The application code it installs still runs as the service account.
 
 ## RFC-094: Transcript sources, configured on the server and fetched by the client — Durable decision
 
-**Decision.** Wingman stores which apps a person's call transcripts come from;
-the client, which holds the connector sign-ins, does the fetching. No source
-holds a credential, and a locator accepts only an allow-listed key per kind. A
-scheduled sweep stages proposals; nothing is filed until a person approves each
-one. Fetched originals are kept 90 days. Extraction counts against the tenant's
-spend. Design: [`TRANSCRIPT-SOURCES-DESIGN.md`](TRANSCRIPT-SOURCES-DESIGN.md).
+**Decision.** Wingman stores which apps a person's call transcripts come from,
+and the server fetches from them itself. For Wispr Flow it holds each person's
+sign-in (OAuth authorization code with PKCE, so the shared server needs a public
+callback). Source configuration holds no credential, and a locator accepts only
+an allow-listed key per kind. A sweep lists new recordings by title, date and
+participants and fetches no transcript until the person releases that one.
+Released recordings yield proposals; nothing is filed until a person approves
+each one. Fetched originals are kept 90 days.
+Extraction counts against the tenant's spend. Design:
+[`TRANSCRIPT-SOURCES-DESIGN.md`](TRANSCRIPT-SOURCES-DESIGN.md).
+
+**Supersedes** the first version of this entry, in which the client fetched and
+kept the sign-ins. A model retyping a transcript into a tool argument is not
+verbatim, and the evidence check depends on verbatim quotes.
+
+**What that costs.** The operator can read each person's refresh token, and the
+Wispr sign-in also permits writing. The server calls only meeting search and
+read tools, keeps the token out of backups and telemetry, and says who can read
+it before the person connects.
 
 **Why `file_drop` has no path setting.** The shared process serves many tenants,
 so a configurable directory would read server files. It reads only
@@ -1877,3 +1890,11 @@ so a configurable directory would read server files. It reads only
 **Built so far (slice 1).** Source configuration, the ledger table and the dry
 run for `file_drop`. Nothing is fetched, extracted or filed yet, and the 90-day
 deletion arrives with the slice that first stores an original.
+
+**Slice 2a.** `wingman transcripts intake` takes one Wispr Flow recording as a
+JSON file, keeps the original for 90 days, defers one that is not ready, keeps a
+health-related one as a link only, and flags a probable duplicate. Originals are
+left out of backups. Expiry runs on intake and in the overnight run.
+
+**No MCP counterpart for intake.** The server is to fetch recordings itself, so
+that a model never carries transcript text.

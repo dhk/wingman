@@ -3,17 +3,16 @@
 Someone is running Wingman for you. You install nothing, and there is no
 terminal anywhere in this document.
 
-They will have sent you **two links**:
+They will have invited **one email address** and sent you two web addresses:
 
 | | |
 |---|---|
-| **Connector link** | ends in `/mcp/<a long string>` — this is what you give Claude |
-| **Your page** | ends in `/ui/<a long string>/` — open it in a browser |
+| **Connector address** | ends in `/mcp` — this is what you give Claude |
+| **Sign-in page** | ends in `/login` — open it in a browser |
 
-Both links are secret. Anyone who has one *is* you, as far as Wingman is
-concerned, so treat them like a password: don't forward them, don't paste
-them into a group chat. If one leaks, tell whoever set this up and they
-can issue you a new pair in a few seconds.
+Neither address is secret. What opens your workspace is signing in with the
+invited account, so look after that account. Signing in with a different one
+does not match your invitation.
 
 ## What this thing is
 
@@ -30,15 +29,19 @@ And it **never sends anything for you**. It drafts raw material — talking
 points, intro bullets, notes for a conversation — that you turn into your
 own words and send yourself. No message, no application, nothing.
 
-## Step 1 — Give Claude the connector link
+## Step 1 — Connect Claude
 
-**In the Claude desktop app:** Settings → Connectors → Add custom connector.
-Paste the connector link. Name it whatever you like.
+**In the Claude desktop app or on claude.ai:** Settings → Connectors → Add
+custom connector. Name it `Wingman`, paste the connector address, choose
+**Connect**, and sign in with the invited account. If you are already signed in
+you may not see a sign-in window; that's fine.
 
-**On claude.ai:** the same, under Settings → Connectors.
+There's nothing to install.
 
-That's the whole setup. There's nothing to install and nothing to
-configure.
+If Claude says **"Couldn't connect"**, first check which account you signed in
+with. Claude shows that message for several different problems. Open the sign-in
+page: if it shows a reference like `ABCD-EFGH`, send it to your host with roughly
+when you tried, then choose **Reconnect** once they've replied.
 
 Now start a new chat and say:
 
@@ -56,10 +59,11 @@ other people this is the one thing worth checking by hand, because
 everything after this point assumes the answer is you. If it names
 anyone else, stop and tell your host.
 
-## Step 2 — Open your page and add your CV
+## Step 2 — Sign in on the web and add your CV
 
-Open the second link in a browser. It's your own page: uploads at the top,
-everything Wingman has written for you underneath.
+Open the sign-in page and use the same account. If your host is not paying for
+model use, add your OpenRouter key first; uploads are accepted once it is
+verified.
 
 Upload whichever of these you have:
 
@@ -172,13 +176,12 @@ Worth being clear about, since it's different from running it yourself:
   If nobody has, everything that only *reads* what's already there keeps
   working, and everything that needs to *think* refuses with a message
   saying so: no values profile, no chart, no fit assessment. You can settle
-  it yourself on your page under **Manage → Keys**. If the next thing you
+  it yourself on your sign-in page. If the next thing you
   ask still refuses, disconnect and reconnect the connector in Claude and
   try again — the server picks the key up immediately, but a chat session
   that was already open can hold on to what it knew before.
-- **Lost your links?** Ask your host. They can print them again or issue
-  new ones — there's deliberately no self-service password reset, because
-  there's no password.
+- **Can't get in?** Ask your host. There is no password for Wingman itself;
+  you sign in with the invited account.
 - **Backups are theirs to run**, not yours.
 
 If you'd rather run the whole thing yourself, on your own machine and under
