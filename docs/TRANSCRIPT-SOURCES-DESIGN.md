@@ -73,6 +73,19 @@ words; notes/summaries are the tool's paraphrase and stay labelled as such;
 speaker labels that don't match a known participant are reported, never
 reconciled.
 
+## What a sweep leaves alone
+
+Both rules come from the Babel Fish capture pilot, and apply before any text
+reaches Wingman or a model.
+
+- **Not ready yet.** A Wispr Flow recording with an empty summary, or one that
+  ended less than 30 minutes before the sweep, may still be being written. It is
+  listed as deferred, nothing is recorded for it, and the next sweep picks it up.
+- **Health-related recordings are link-only.** Only the source's link and the
+  date are kept: the title is withheld, no content is copied, and nothing is
+  extracted. The sweep in the client makes this call, and says how many it held
+  back. When it is unsure, it holds the recording back and asks.
+
 ## Ledger and dedupe
 
 New table `transcript_sources_ledger(source_id, external_id, content_hash,
