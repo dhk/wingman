@@ -1,6 +1,6 @@
-# Transcript sources — find, fetch, summarize, extract (DRAFT)
+# Transcript sources — find, fetch, summarize, extract
 
-Status: draft for owner review. Nothing here is implemented.
+Status: approved for implementation. Nothing here is implemented yet.
 Decided by owner (2026-11-11): the scheduled sweep stages proposals; nothing is filed until a human approves.
 Scope decided by owner (2026-11-11): v1 covers Gemini notes and Wispr Flow only. Twilio is out; Zoom is deferred.
 
@@ -181,10 +181,14 @@ Deferred: Zoom adapter. Out of scope: Twilio call recordings.
 
 Each slice ships something usable alone.
 
-## Open questions
+## Decisions (owner, 2026-12-23)
 
-- Review UX: one batch card per sweep, or per-transcript preview? This draft
-  assumes per-proposal approval, batched presentation.
-- Retention: keep originals forever, or a configurable window?
-- Multi-tenant: config is per tenant; does the extraction spend count against
-  the existing spend-tracking (RFC-084) per tenant? Assumed yes.
+- **Review is proposal by proposal.** A sweep's proposals are shown together,
+  and each one is approved or rejected on its own.
+- **Originals are kept for 90 days**, counted from when they were fetched, then
+  deleted. They can be fetched again from the source service. What was approved
+  stays, with its quoted turns, content hash, source ID and external ID, so a
+  later re-fetch can be checked against what was reviewed. A proposal still
+  pending when its original is deleted cannot be approved without a re-fetch.
+- **Extraction counts against the tenant's spend**, tracked like other model use
+  (RFC-084).
