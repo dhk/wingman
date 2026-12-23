@@ -6312,7 +6312,7 @@ def tenant_overnight_cmd(
         try:
             config = tenant.config()
             if not config.db_path.exists():
-                typer.echo(f"{tenant.slug}: no workspace yet ({config.db_path} missing) — skipped.")
+                typer.echo(f"{tenant.slug}: no workspace yet ({config.db_path} missing) — failed.")
                 unrunnable += 1
                 continue
             with Storage(config.db_path) as storage:
@@ -6339,7 +6339,8 @@ def tenant_overnight_cmd(
     # did complete, and the next line is where that gets said. Claiming
     # cleanliness for a roster with seven bad targets in it is the polished
     # fiction this codebase keeps choosing against.
-    typer.echo(f"{len(tenants) - unrunnable - skipped}/{len(tenants)} tenants completed.")
+    note = f" ({skipped} skipped: nothing enrolled)" if skipped == len(tenants) else ""
+    typer.echo(f"{len(tenants) - unrunnable - skipped}/{len(tenants)} tenants completed{note}.")
     typer.echo(f"{skipped} skipped, {unrunnable} failed.")
     if degraded:
         typer.echo(f"{degraded} of them had failed targets, recorded in that tenant's own digest.")

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from wingman.application.focus import OvernightReport, follow_company
@@ -62,7 +63,7 @@ def test_tenant_with_nothing_enrolled_is_reported_not_fatal(tmp_path: Path) -> N
     result = cli.invoke(app, ["tenant", "overnight", "--registry", str(registry)])
     assert result.exit_code == 0
     assert "jordan: nothing enrolled yet — skipped" in result.output
-    assert "0/1 tenants completed" in result.output
+    assert "0/1 tenants completed (1 skipped: nothing enrolled)." in result.output
 
 
 def test_one_tenants_failure_never_blocks_another(tmp_path: Path) -> None:
@@ -87,6 +88,7 @@ def test_tenant_missing_workspace_is_skipped_not_crashed(tmp_path: Path) -> None
     result = cli.invoke(app, ["tenant", "overnight", "--registry", str(registry)])
     assert result.exit_code == 1
     assert "ghost: no workspace yet" in result.output
+    assert "— failed." in result.output
 
 
 def _corrupt_tenant(tmp_path: Path, slug: str) -> Path:
@@ -254,7 +256,8 @@ def test_empty_and_broken_tenants_count_separately(tmp_path: Path) -> None:
     assert "1 skipped, 1 failed" in result.output
 
 
-def test_empty_and_healthy_tenants_succeed(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("strict_args", [[], ["--strict"]])
+def test_empty_and_healthy_tenants_succeed(tmp_path: Path, monkeypatch, strict_args) -> None:
     import wingman.application.research as research_module
 
     monkeypatch.setattr(research_module, "fetch_url", lambda url: _CAREERS_PAGE)
@@ -265,8 +268,8 @@ def test_empty_and_healthy_tenants_succeed(tmp_path: Path, monkeypatch) -> None:
             "Acme", storage, url="https://acme.example.com", fetcher=lambda url: _CAREERS_PAGE
         )
     registry = _write_registry(tmp_path, ("empty", empty), ("healthy", healthy))
-    result = cli.invoke(app, ["tenant", "overnight", "--registry", str(registry)])
+    result = cli.invoke(app, ["tenant", "overnight", "--registry", str(registry), *strict_args])
     assert result.exit_code == 0, result.output
     assert "empty: nothing enrolled yet — skipped" in result.output
-    assert "1/2 tenants completed" in result.output
+    assert "1/2 tenants completed." in result.output
     assert "1 skipped, 0 failed" in result.output
