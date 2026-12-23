@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { getGuide, guideGroups } from "./guides/data";
 
 const orientation = [
-  {title:"Give Claude the connector link",body:"In Claude, open Settings → Connectors → Add custom connector and paste the private link ending in /mcp/…. That is the whole connection step.",prompt:"What do you know about me?",proof:"Wingman answers, even if the honest answer is “nothing yet.”"},
+  {title:"Connect Claude and sign in",body:"In Claude, open Settings → Connectors → Add custom connector, paste the address your host sent you, then choose Connect and sign in with the account you were invited at.",prompt:"What do you know about me?",proof:"Wingman answers, even if the honest answer is “nothing yet.”"},
   {title:"Say who you admire",body:"Name people and organisations you would be glad — or horrified — to be named alongside, then explain why. This needs no documents and gives Wingman evidence about what you value.",prompt:"Help me build my profile.",proof:"Asking what you value draws on your answers rather than a guess."},
-  {title:"Add your CV and LinkedIn",body:"Open your private page and upload the document you maintain. Add the LinkedIn export if you want positions, recommendations, and connection names in the record.",prompt:"What do you know about me now?",proof:"Each role and skill traces to a line in a file you supplied."},
+  {title:"Add your CV and LinkedIn",body:"Sign in to your workspace page and upload the document you maintain. Add the LinkedIn export if you want positions, recommendations, and connection names in the record.",prompt:"What do you know about me now?",proof:"Each role and skill traces to a line in a file you supplied."},
   {title:"Tell it what you are looking for",body:"Define hard limits, plausible role shapes, weighted wants, anti-signals, and the trade-offs between good options. Skip this and openings arrive unscored.",prompt:"Let’s set up my job criteria.",proof:"You get a criteria document you can read and edit, not an opaque score.",important:true},
 ];
 
@@ -45,7 +45,7 @@ export default function Home(){
   <main id="top" className="container">
     <section className="statement">
       <div><span className="path">Wingman / manual /</span><h1>Find a small number of genuinely good roles, and be the obvious candidate for them.</h1><p>Wingman is a career intelligence system you talk to through Claude. It learns from what you have written and done, and from who you respect or would rather not be named alongside. Every claim it makes carries a real sentence you wrote behind it. It never sends anything for you.</p></div>
-      <aside><span className="label">Were you sent two links?</span><p>Then someone is running Wingman for you. You install nothing and there is no terminal.</p><a href="#start">Skip to setup →</a><Link className="quiet" href="/guides/local-setup">Or run it on your own machine</Link></aside>
+      <aside><span className="label">Were you invited?</span><p>Then someone is running Wingman for you. You install nothing and there is no terminal.</p><a href="#start">Skip to setup →</a><Link className="quiet" href="/guides/local-setup">Or run it on your own machine</Link></aside>
     </section>
     <div className="loop" aria-label="How Wingman works"><div><b>01</b><span>Your words, and who you admire</span></div><div><b>02</b><span>They become a cited profile</span></div><div><b>03</b><span>The profile judges a role</span></div><div><b>04</b><span>You decide and you send it</span></div></div>
 
