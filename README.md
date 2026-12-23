@@ -167,6 +167,11 @@ attachment forwarding is unverified; corpus/transcript imports remain hosted gap
 for clients without a byte encoder. See
 [hosted file imports](docs/MCP-FILE-IMPORTS.md) for client requirements and limits.
 
+**Transcript sources.** `wingman transcripts sources add|list|update|remove|test`
+(MCP: `transcript_sources`) records where your call transcripts come from. So far
+only a `file_drop` folder can be dry-run; nothing is fetched or filed yet. See
+[the design](docs/TRANSCRIPT-SOURCES-DESIGN.md).
+
 `wingman-mcp` exposes the workspace as MCP tools running the same
 deterministic validation as the CLI (RFC-008) — stdio for Claude Code and
 Claude Desktop on your machine, and an opt-in loopback HTTP transport with

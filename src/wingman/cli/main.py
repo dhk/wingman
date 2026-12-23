@@ -148,6 +148,13 @@ from wingman.application.telemetry_summary import (
 from wingman.application.telemetry_summary import (
     summarize as summarize_telemetry,
 )
+from wingman.application.transcript_sources import (
+    add_source,
+    check_source,
+    list_sources,
+    remove_source,
+    update_source,
+)
 from wingman.application.triage import (
     current_digest,
     done_action,
@@ -238,6 +245,10 @@ app = typer.Typer(help="Wingman: local-first career intelligence.")
 app.add_typer(loop_app, name="loop")
 corpus_app = typer.Typer(help="Manage the corpus: your writing as citable evidence.")
 app.add_typer(corpus_app, name="corpus")
+transcripts_app = typer.Typer(help="Call transcripts: where they come from (RFC-094).")
+app.add_typer(transcripts_app, name="transcripts")
+sources_app = typer.Typer(help="Configure and dry-run transcript sources.")
+transcripts_app.add_typer(sources_app, name="sources")
 opportunities_app = typer.Typer(help="Inspect assessed opportunities and record their stage.")
 app.add_typer(opportunities_app, name="opportunities")
 subjects_app = typer.Typer(
@@ -1777,6 +1788,86 @@ def ingest_linkedin(
     )
     typer.echo(f"Wrote {report.career_json_path}")
     typer.echo(f"Wrote {report.career_md_path}")
+
+
+def _transcript_sources(run: Callable[[Storage, Config], str], action: str) -> None:
+    configure_logging()
+    config = load_config()
+    _require_workspace(config, action)
+    try:
+        with Storage(config.db_path) as storage:
+            typer.echo(run(storage, config))
+    except (IngestError, OSError) as exc:
+        typer.echo(f"Transcript sources failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _locator(folder: str | None, drive_query: str | None) -> dict[str, str]:
+    given = {"folder": folder, "drive_query": drive_query}
+    return {key: value for key, value in given.items() if value is not None}
+
+
+@sources_app.command("list")
+def transcript_sources_list() -> None:
+    """Show the configured transcript sources."""
+    _transcript_sources(lambda storage, _: list_sources(storage), "read")
+
+
+@sources_app.command("add")
+def transcript_sources_add(
+    source_id: str = typer.Argument(..., help="Your name for it, e.g. wispr-main."),
+    kind: str = typer.Option(..., "--kind", help="wispr_flow, gemini_drive or file_drop."),
+    enabled: bool = typer.Option(True, "--enabled/--disabled"),
+    lookback_days: int = typer.Option(14, "--lookback-days", help="First-run window."),
+    folder: str | None = typer.Option(None, "--folder", help="Wispr Flow folder."),
+    drive_query: str | None = typer.Option(None, "--drive-query", help="Gemini Drive query."),
+) -> None:
+    """Add a transcript source. No credentials are stored."""
+    _transcript_sources(
+        lambda storage, config: add_source(
+            source_id,
+            kind,
+            storage,
+            config,
+            enabled=enabled,
+            lookback_days=lookback_days,
+            locator=_locator(folder, drive_query),
+        ),
+        "written",
+    )
+
+
+@sources_app.command("update")
+def transcript_sources_update(
+    source_id: str = typer.Argument(...),
+    enabled: bool | None = typer.Option(None, "--enabled/--disabled"),
+    lookback_days: int | None = typer.Option(None, "--lookback-days"),
+    folder: str | None = typer.Option(None, "--folder"),
+    drive_query: str | None = typer.Option(None, "--drive-query"),
+) -> None:
+    """Change a source; only the options given change."""
+    _transcript_sources(
+        lambda storage, _: update_source(
+            source_id,
+            storage,
+            enabled=enabled,
+            lookback_days=lookback_days,
+            locator=_locator(folder, drive_query) or None,
+        ),
+        "written",
+    )
+
+
+@sources_app.command("remove")
+def transcript_sources_remove(source_id: str = typer.Argument(...)) -> None:
+    """Remove a source, keeping its history and any dropped files."""
+    _transcript_sources(lambda storage, _: remove_source(source_id, storage), "removed")
+
+
+@sources_app.command("test")
+def transcript_sources_test(source_id: str = typer.Argument(...)) -> None:
+    """Dry run: what a sweep would fetch. Saves nothing."""
+    _transcript_sources(lambda storage, config: check_source(source_id, storage, config), "read")
 
 
 def _require_workspace(config: Config, action: str) -> None:
