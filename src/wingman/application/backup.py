@@ -30,7 +30,9 @@ _logger = get_logger("application.backup")
 _ARCHIVE_PREFIX = "wingman-backup-"
 # Directories under the workspace that are derived or self-referential and
 # never belong inside a backup.
-_EXCLUDED_DIRS = {"backups", "demo"}
+# Transcript originals are promised gone after 90 days (RFC-094), which a copy
+# in an old backup would break; they can be fetched again from the source.
+_EXCLUDED_DIRS = {"backups", "demo", "transcript-originals"}
 
 
 class BackupReport(BaseModel):

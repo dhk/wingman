@@ -390,6 +390,20 @@ CREATE TABLE IF NOT EXISTS transcript_sources_ledger (
     person_ids TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (source_id, external_id)
 );
+-- One row per version of an original ever kept, so an upstream edit never
+-- overwrites what was there before. started_at and attendees serve the
+-- same-call-from-two-sources check.
+CREATE TABLE IF NOT EXISTS transcript_originals (
+    source_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    started_at TEXT,
+    link TEXT NOT NULL DEFAULT '',
+    attendees TEXT NOT NULL DEFAULT '[]',
+    expired INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source_id, external_id, content_hash)
+);
 """
     + MODEL_USAGE_SCHEMA
 )
@@ -2114,6 +2128,71 @@ class Storage:
             (source_id, external_id),
         ).fetchone()
         return str(row[0]) if row else None
+
+    def record_transcript(
+        self,
+        source_id: str,
+        external_id: str,
+        content_hash: str,
+        fetched_at: datetime,
+        status: str,
+        *,
+        link: str = "",
+        started_at: datetime | None = None,
+        attendees: list[str] | None = None,
+    ) -> None:
+        """Ledger entry for an item; a stored original also gets its own row."""
+        fetched = fetched_at.astimezone(UTC).isoformat()
+        self._conn.execute(
+            "INSERT INTO transcript_sources_ledger"
+            " (source_id, external_id, content_hash, fetched_at, status) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(source_id, external_id) DO UPDATE SET content_hash ="
+            " excluded.content_hash, fetched_at = excluded.fetched_at, status = excluded.status",
+            (source_id, external_id, content_hash, fetched, status),
+        )
+        if status == "stored":
+            self._conn.execute(
+                "INSERT OR REPLACE INTO transcript_originals (source_id, external_id,"
+                " content_hash, fetched_at, started_at, link, attendees) VALUES (?,?,?,?,?,?,?)",
+                (
+                    source_id,
+                    external_id,
+                    content_hash,
+                    fetched,
+                    started_at.isoformat() if started_at else None,
+                    link,
+                    json.dumps(attendees or []),
+                ),
+            )
+        self._conn.commit()
+
+    def transcript_originals_fetched_before(self, cutoff: datetime) -> list[tuple[str, str, str]]:
+        cursor = self._conn.execute(
+            "SELECT source_id, external_id, content_hash FROM transcript_originals"
+            " WHERE expired = 0 AND fetched_at < ?",
+            (cutoff.astimezone(UTC).isoformat(),),
+        )
+        return [(row[0], row[1], row[2]) for row in cursor.fetchall()]
+
+    def expire_transcript_original(
+        self, source_id: str, external_id: str, content_hash: str
+    ) -> None:
+        self._conn.execute(
+            "UPDATE transcript_originals SET expired = 1"
+            " WHERE source_id = ? AND external_id = ? AND content_hash = ?",
+            (source_id, external_id, content_hash),
+        )
+        self._conn.commit()
+
+    def transcript_original_times(self) -> list[tuple[str, str, datetime, list[str]]]:
+        cursor = self._conn.execute(
+            "SELECT source_id, external_id, started_at, attendees FROM transcript_originals"
+            " WHERE started_at IS NOT NULL"
+        )
+        return [
+            (row[0], row[1], datetime.fromisoformat(row[2]), json.loads(row[3]))
+            for row in cursor.fetchall()
+        ]
 
     def save_research_snapshot(self, snapshot: ResearchSnapshot) -> None:
         """One snapshot per (company, url): refreshed, not archived."""
