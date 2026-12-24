@@ -28,13 +28,19 @@ server signs in to Wispr Flow for each person and fetches directly.
 
 ### Signing in
 
-`transcript_sources(action="connect")` returns a link. The person approves in a
-browser and Wispr sends them back to a Wingman page. This is OAuth
-authorization code with PKCE against Wispr Flow's MCP server, with Wingman
-registered as a client. A test on 2026-12-23 signed in, refreshed, and fetched a
-whole transcript this way. The code-based (device) login registers but fails on
-Wispr's own sign-in page, so it is not used. The shared server therefore needs a
-public callback address.
+The person signs in on their own Wingman page and chooses **Connect Wispr
+Flow**. `transcript_sources(action="connect")` only says where that page is.
+This is OAuth authorization code with PKCE against Wispr Flow's MCP server, with
+Wingman registered as a client. A test on 2026-12-23 signed in, refreshed, and
+fetched a whole transcript this way. The code-based (device) login registers but
+fails on Wispr's own sign-in page, so it is not used.
+
+Wingman never hands out a Wispr approval link. A link one person could start and
+another approve would put the second person's recordings in the first person's
+workspace. So the flow starts with a signed-in form post and can only be
+finished by the browser holding the cookie set then, within ten minutes. The
+callback is `…/setup/wispr/callback` on the shared server, so connecting needs
+the web sign-in to be configured.
 
 - The refresh token is kept in that person's workspace, readable only by the
   service account, and left out of backups and telemetry. It never passes
@@ -232,8 +238,9 @@ recording-consent norms.
 
 1. Source configuration, ledger, `file_drop` dry run. **Built.**
 2. a. Take in one Wispr Flow recording: parse, keep 90 days, duplicates.
-   b. Connect, disconnect, list and release Wispr Flow recordings.
-   c. Extraction and the proposal store with versioned approval.
+   b. Connect and disconnect Wispr Flow. **Built.**
+   c. List and release recordings.
+   d. Extraction and the proposal store with versioned approval.
 3. Gemini notes through the same path.
 4. Nightly list and digest line.
 

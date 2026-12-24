@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from wingman.infrastructure import wispr_auth
 from wingman.infrastructure.config import Config, load_config
 from wingman.infrastructure.logs import get_logger
 from wingman.reporting.design_tokens import DESIGN_TOKENS_CSS
@@ -929,11 +930,44 @@ def _oauth_workspace_summary(config: Config, csrf_token: str) -> Response | None
             "is verified. Uploads are accepted again once it is.</p></div>"
         )
         body.append(_keys_panel(config, step="Add an API key", csrf_token=csrf_token))
+    body.append(_wispr_panel(config, csrf_token))
     body.append(
         f'<form method="post" action="logout"><input type="hidden" name="_csrf" '
         f'value="{_e(csrf_token)}"><button class="btn">Sign out</button></form>'
     )
     return _page("Wingman — your workspace", "\n".join(body), shell="ui ui-setup")
+
+
+def _wispr_panel(config: Config, csrf_token: str) -> str:
+    """Connect or disconnect Wispr Flow (RFC-094). Signed-in setup page only."""
+    since = wispr_auth.connected_since(config)
+    token = f'<input type="hidden" name="_csrf" value="{_e(csrf_token)}">'
+    if since is None:
+        body = (
+            "<p>Let Wingman fetch your recorded meetings. Wingman only searches and "
+            "reads meetings, but the Wispr Flow sign-in itself also permits changing "
+            "your notes, and whoever runs this server can read the sign-in, and so "
+            "every meeting it reaches.</p>"
+            f'<form method="post" action="wispr/connect">{token}'
+            '<button class="btn">Connect Wispr Flow</button></form>'
+        )
+    else:
+        body = (
+            f"<p>Connected on {_e(since)}.</p>"
+            f'<form method="post" action="wispr/disconnect">{token}'
+            '<button class="btn">Disconnect</button></form>'
+        )
+    return f'<div class="panel"><span class="stepno">Wispr Flow</span>{body}</div>'
+
+
+def ui_wispr_problem(reason: str, *, status_code: int) -> Response:
+    page = _page(
+        "Wingman — Wispr Flow",
+        f'<div class="report-box err">Wispr Flow was not connected: {_e(reason)}.</div>'
+        '<p><a href="../">&larr; back to your workspace</a></p>',
+    )
+    page.status_code = status_code
+    return page
 
 
 async def ui_oauth_setup(request: Request) -> Response:
@@ -970,6 +1004,7 @@ async def ui_oauth_setup(request: Request) -> Response:
             "<p>Add and verify your API key first. No model call has been made, "
             "and no CV upload will be accepted until the extraction key is ready.</p></div>"
         )
+    body.append(_wispr_panel(config, csrf_token))
     body.append(
         f'<form method="post" action="logout"><input type="hidden" name="_csrf" '
         f'value="{_e(csrf_token)}"><button class="btn">Sign out</button></form>'

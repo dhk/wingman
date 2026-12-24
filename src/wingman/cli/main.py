@@ -169,7 +169,7 @@ from wingman.cli.loops import loop_app
 from wingman.domain.model_usage import Payer
 from wingman.domain.outreach import OutreachPurpose
 from wingman.domain.person import Person
-from wingman.infrastructure import doctor_deep
+from wingman.infrastructure import doctor_deep, wispr_auth
 from wingman.infrastructure.config import ENV_DATA_DIR, Config, load_config
 from wingman.infrastructure.gdrive_auth import GDriveAuthError
 from wingman.infrastructure.gdrive_auth import drive_auth as run_drive_auth
@@ -1865,6 +1865,12 @@ def transcript_sources_update(
 def transcript_sources_remove(source_id: str = typer.Argument(...)) -> None:
     """Remove a source, keeping its history and any dropped files."""
     _transcript_sources(lambda storage, _: remove_source(source_id, storage), "removed")
+
+
+@sources_app.command("disconnect")
+def transcript_sources_disconnect() -> None:
+    """Revoke and delete this workspace's Wispr Flow sign-in."""
+    _transcript_sources(lambda _, config: wispr_auth.disconnect(config), "written")
 
 
 @sources_app.command("test")

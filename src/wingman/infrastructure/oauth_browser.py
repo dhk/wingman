@@ -32,6 +32,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from wingman.infrastructure import wispr_auth
 from wingman.infrastructure.logs import get_logger
 from wingman.infrastructure.oauth_bearer import (
     ALLOWED_ALGORITHMS,
@@ -51,9 +52,13 @@ from wingman.infrastructure.tenants import TenantIndex
 
 if TYPE_CHECKING:
     from wingman.infrastructure.oauth_invite_claim import EmailInviteClaimer
+from wingman.infrastructure.wispr_auth import WisprAuthError
+from wingman.infrastructure.wispr_connect import TTL_SECONDS as WISPR_TTL_SECONDS
+from wingman.infrastructure.wispr_connect import WisprConnect
 
 _COOKIE = "wingman_setup_session"
 _STATE_COOKIE = "wingman_oauth_state"
+_WISPR_STATE_COOKIE = "wingman_wispr_state"
 _STATE_TTL_SECONDS = 600.0
 _SESSION_TTL_SECONDS = 1800.0
 _MAX_PENDING = 256
@@ -94,6 +99,10 @@ class OAuthBrowserSettings:
 
     def public_path(self, path: str) -> str:
         return f"{self.public_mount}/{path.lstrip('/')}"
+
+    def public_url(self, path: str) -> str:
+        parsed = urllib.parse.urlparse(self.redirect_uri)
+        return f"{parsed.scheme}://{parsed.netloc}{self.public_path(path)}"
 
     def client_secret(self) -> str:
         value = os.environ.get(self.client_secret_env, "").strip()
@@ -258,6 +267,9 @@ class OAuthBrowserSessions:
     def public_path(self, path: str) -> str:
         return self._settings.public_path(path)
 
+    def public_url(self, path: str) -> str:
+        return self._settings.public_url(path)
+
     def _prune(self, now: float) -> None:
         self._pending = {
             key: value for key, value in self._pending.items() if value.expires_at > now
@@ -413,7 +425,13 @@ def bind_oauth_browser(
     sessions: OAuthBrowserSessions,
 ) -> None:
     """Mount login, callback, and the OAuth-only setup surface."""
-    from wingman.webui import browser_setup_scope, ui_keys, ui_oauth_setup, ui_upload
+    from wingman.webui import (
+        browser_setup_scope,
+        ui_keys,
+        ui_oauth_setup,
+        ui_upload,
+        ui_wispr_problem,
+    )
 
     prefix = local_prefix.rstrip("/")
 
@@ -531,7 +549,63 @@ def bind_oauth_browser(
         response.delete_cookie(_COOKIE, path=sessions.public_path("/setup"))
         return response
 
+    wispr_cookie_path = sessions.public_path("/setup/wispr")
+    wispr = WisprConnect(sessions.public_url("/setup/wispr/callback"))
+
+    async def wispr_connect(request: Request) -> Response:
+        async def start(request: Request) -> Response:
+            auth = await authorized(request)
+            assert auth is not None  # 'write' has just checked it
+            try:
+                state, location = await anyio.to_thread.run_sync(wispr.begin, auth[0])
+            except WisprAuthError as exc:
+                return ui_wispr_problem(str(exc), status_code=502)
+            response = RedirectResponse(location, status_code=303)
+            response.set_cookie(
+                _WISPR_STATE_COOKIE,
+                state,
+                max_age=int(WISPR_TTL_SECONDS),
+                secure=True,
+                httponly=True,
+                samesite="lax",
+                path=wispr_cookie_path,
+            )
+            return response
+
+        return await write(request, start)
+
+    async def wispr_callback(request: Request) -> Response:
+        # The state cookie is the proof here, not the setup session, whose
+        # short-lived token may lapse while the person approves at Wispr.
+        query = request.query_params
+        try:
+            await anyio.to_thread.run_sync(
+                wispr.finish,
+                query.get("state", ""),
+                request.cookies.get(_WISPR_STATE_COOKIE, ""),
+                query.get("code", ""),
+                query.get("iss", ""),
+            )
+        except (WisprAuthError, OSError) as exc:
+            reason = str(exc) if isinstance(exc, WisprAuthError) else "the sign-in was not saved"
+            return ui_wispr_problem(reason, status_code=400)
+        response = RedirectResponse(sessions.public_path("/setup/"), status_code=303)
+        response.delete_cookie(_WISPR_STATE_COOKIE, path=wispr_cookie_path)
+        return response
+
+    async def wispr_disconnect(request: Request) -> Response:
+        async def stop(request: Request) -> Response:
+            auth = await authorized(request)
+            assert auth is not None
+            await anyio.to_thread.run_sync(wispr_auth.disconnect, auth[0])
+            return RedirectResponse(sessions.public_path("/setup/"), status_code=303)
+
+        return await write(request, stop)
+
     app.router.routes[0:0] = [
+        Route(f"{prefix}/setup/wispr/connect", wispr_connect, methods=["POST"]),
+        Route(f"{prefix}/setup/wispr/callback", wispr_callback, methods=["GET"]),
+        Route(f"{prefix}/setup/wispr/disconnect", wispr_disconnect, methods=["POST"]),
         Route(f"{prefix}/login", login, methods=["GET"]),
         Route(f"{prefix}/oauth/callback", callback, methods=["GET"]),
         Route(f"{prefix}/setup", setup, methods=["GET"]),
