@@ -14,9 +14,16 @@ Two things keep it from being a recital of the walkthrough:
 
 - It reports what is TRUE HERE. "Add your CV" is noise to somebody with
   seven roles already ingested, and a step somebody has plainly finished
-  reads as a machine not paying attention. The unfinished work comes from
-  `completeness.next_actions`, so this never grows a second, drifting
-  opinion about what matters next.
+  reads as a machine not paying attention. For an established workspace
+  the unfinished work comes from `completeness.next_actions`, so this
+  never grows a second, drifting opinion about what matters next. A
+  workspace with no finished steps is the one exception: it gets the
+  first-run promise, opener and doors (onboarding slice 1), and the
+  completeness checklist waits until their goal and time are known — a
+  criteria-first list before listening contradicts the opener. An
+  operator action or question still renders in that branch, because
+  `setup_guide` acknowledges delivery after rendering and deferring the
+  checklist must not burn a once-only message unread.
 - It knows which deployment it is in. A tenant on the shared process has
   an overnight run happening for them already; telling them to schedule
   one is the single most common wrong answer, and it wastes their time on
@@ -51,16 +58,152 @@ def _overnight_lines(config: Config) -> list[str]:
     ]
 
 
+# The trust-forward promise, verbatim with wingman_flow's first-run script
+# and the onboarding spec (slice 1). Duplicated as text rather than imported
+# because the two surfaces render independently; change all three together.
+_FIRST_RUN_PROMISE = (
+    "Job searching asks a lot of you, so Wingman carries the context and "
+    "the friction. Start with whatever you have — a resume, LinkedIn, a "
+    "role you're eyeing, or just dissatisfaction with where you are. "
+    "We'll suggest the next step, respect your time and the emotional "
+    "burden, and show our evidence: your words stay yours, inference is "
+    "labeled and correctable, and gaps stay gaps until we develop them "
+    "together. Every session ends with what you've earned and where "
+    "you'll resume."
+)
+
+
+def _tail_lines(config: Config) -> list[str]:
+    """Overnight, where to look, and the standing rhythm — same for first
+    run and established workspaces, in the established order."""
+    lines = _overnight_lines(config)
+    lines.extend(
+        [
+            "",
+            "**Where to look**",
+            "  Your page — uploads at the top, everything written for you underneath.",
+            "  Profile — every claim with the evidence behind it, contested ones first.",
+            "  Progress — how far through each section you are, and what is missing.",
+            "",
+            "**When you are lost**, say: what's my status",
+            "  It leads with what to do next rather than a wall of counts.",
+            "",
+            "**What changed lately**, say: what's new in wingman",
+            "",
+            (
+                "**A standing rhythm** — a daily or weekly briefing in your own client "
+                "— is worth setting up once the above is in place. Ask for it and "
+                "wingman will walk you through the choices and hand you the prompt."
+            ),
+        ]
+    )
+    return lines
+
+
+def _render_first_run(config: Config, report: CompletenessReport) -> str:
+    """No finished steps yet: promise, opener and doors first.
+
+    The completeness checklist is deferred until goal and time are known.
+    Operator entries are the exception — delivery is acknowledged after
+    this renders, so a once-only operator message shown nowhere would be
+    burned unread (issue #224).
+    """
+    lines = [
+        "Getting set up with wingman",
+        "",
+        _FIRST_RUN_PROMISE,
+        "",
+        (
+            "**Start with three questions**, one at a time: What do you want "
+            "to achieve here today? What brought you here today? (only if "
+            "that is not already answered) How much time do you have — and "
+            "who drives, you or Wingman?"
+        ),
+        "",
+    ]
+
+    operator = [a for a in next_actions(report) if a.from_the_operator]
+    if operator:
+        lines.extend(["**From whoever runs this machine**", ""])
+        for action in operator:
+            lines.append(f"- {action.title} — {action.why}")
+            lines.append(f"  → {action.how}")
+            if action.attribution:
+                lines.append(f"  _{action.attribution}_")
+        lines.append("")
+
+    lines.extend(
+        [
+            (
+                "**Ways in** — pick by your goal and the time you have; no "
+                "door is a prerequisite for another:"
+            ),
+            (
+                "- **Your resume, in whatever form you have it** — upload it "
+                "on your page or paste it here. A few minutes to add."
+            ),
+            (
+                "- **LinkedIn, even if you are unhappy with it** — the PDF "
+                "export or data export is evidence either way; what is "
+                "missing or stale is information, not a failure."
+            ),
+            (
+                "- **A guided interview** — say: help me build my profile. "
+                "Naming people you would be glad or horrified to be "
+                "associated with (Values) takes 12-15 minutes with the "
+                "readout; reacting to things you have read takes about 10; "
+                "naming organisations about 8."
+            ),
+            "",
+            (
+                "Dissatisfied with where you are, with direction but no "
+                "target job description? **Values first is the "
+                "recommendation** — who you want to work with and what you "
+                "value, before criteria there is no target to score "
+                "against yet. The choice stays yours: resume or LinkedIn "
+                "evidence first is equally legitimate."
+            ),
+            "",
+            (
+                "Only five minutes? Start Values and pause at the time "
+                "boundary. Wingman owns the clock, stops at a natural "
+                "break, and ends with an earned readout naming the pending "
+                "step. Full Values with readout is 12-15 minutes; it is "
+                "never sold as five."
+            ),
+            "",
+            (
+                "Every finished or paused loop ends with that earned "
+                "readout, brief: what you built, what it unlocks, the next "
+                "step with its rough time cost, and permission to stop and "
+                "resume at the named pending step. No points, no "
+                "gamification; gaps stay gaps."
+            ),
+            "",
+            (
+                "The fuller checklist of what this workspace still needs "
+                "waits until your goal and time are known — say: what's my "
+                "status, any time, and it leads with what to do next."
+            ),
+            "",
+        ]
+    )
+    lines.extend(_tail_lines(config))
+    return "\n".join(lines)
+
+
 def render_setup_guide(config: Config, report: CompletenessReport) -> str:
     """First-run guidance, shaped by what this workspace already has."""
     done = _finished_steps(report)
+    if not done:
+        return _render_first_run(config, report)
     # The heading follows the workspace. "Getting set up" is right for an
     # empty one and wrong for an established one — and nobody with a
     # populated workspace asks how to set up, so a first-run title is how
     # this tool stops being called by the people it still has answers for
     # (#365). The content already adapted; the label did not.
     lines = [
-        "Getting set up with wingman" if not done else "Where you are with wingman",
+        "Where you are with wingman",
         "",
         (
             "Wingman helps you find a small number of genuinely good roles and be the "
@@ -86,9 +229,8 @@ def render_setup_guide(config: Config, report: CompletenessReport) -> str:
     else:
         lines.extend(["**Nothing outstanding** — every section has something in it. ", ""])
 
-    if done:
-        finished = ", ".join(done)
-        lines.extend([f"Already done here, so skip anything that says otherwise: {finished}.", ""])
+    finished = ", ".join(done)
+    lines.extend([f"Already done here, so skip anything that says otherwise: {finished}.", ""])
     if report.job_criteria.exists:
         # Done is not done forever. Criteria age — the digest already raises
         # a criteria-review action once the document is a month old — and
@@ -106,27 +248,7 @@ def render_setup_guide(config: Config, report: CompletenessReport) -> str:
             ]
         )
 
-    lines.extend(_overnight_lines(config))
-    lines.extend(
-        [
-            "",
-            "**Where to look**",
-            "  Your page — uploads at the top, everything written for you underneath.",
-            "  Profile — every claim with the evidence behind it, contested ones first.",
-            "  Progress — how far through each section you are, and what is missing.",
-            "",
-            "**When you are lost**, say: what's my status",
-            "  It leads with what to do next rather than a wall of counts.",
-            "",
-            "**What changed lately**, say: what's new in wingman",
-            "",
-            (
-                "**A standing rhythm** — a daily or weekly briefing in your own client "
-                "— is worth setting up once the above is in place. Ask for it and "
-                "wingman will walk you through the choices and hand you the prompt."
-            ),
-        ]
-    )
+    lines.extend(_tail_lines(config))
     return "\n".join(lines)
 
 

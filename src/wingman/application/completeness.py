@@ -221,6 +221,12 @@ class CompletenessReport(BaseModel):
     # spend limit or a revoked key. None when the reason is simply that
     # there is no key, which the action below already words for.
     inference_refused: str | None = None
+    # Is this a funded hosted workspace (Config.funded, RFC-069)? Carried
+    # on the report for copy branching only: a funded user whose inference
+    # is unavailable is told AI costs are covered in the pilot and to ask
+    # the host — never sent to Manage → Keys as if keys were their job
+    # (onboarding slice 1). It changes no ordering and no permission.
+    funded: bool = False
 
 
 def _interview_completeness(storage: Storage) -> list[InterviewCompleteness]:
@@ -275,11 +281,18 @@ def next_actions(report: CompletenessReport) -> list[NextAction]:
     """What to do next, hardest-working first — the answer to "what's my
     status" and "what should I do next".
 
+    This ordering is the established/returning workspace's opinion. A
+    first-run workspace (no finished steps) is not shown this list by
+    `setup_guide` until their goal and time are known — the promise,
+    opener and doors come first there (onboarding slice 1). The list
+    itself, and its order, are unchanged by that: whoever asks for status
+    directly still gets exactly this.
+
     Ordered by what unblocks the most downstream, not by what is emptiest.
-    Job criteria leads because every scored opening, every digest brief and
-    the whole overnight judgement depend on a document that takes ten
-    minutes to write; a workspace can be full of everything else and still
-    tell you nothing about which job to look at.
+    Job criteria leads the computed actions because every scored opening,
+    every digest brief and the whole overnight judgement depend on a
+    document that takes ten minutes to write; a workspace can be full of
+    everything else and still tell you nothing about which job to look at.
 
     **An operator action outranks every computed one** (issue #224), and
     the operator's QUESTION comes second, still ahead of everything
@@ -379,7 +392,31 @@ def next_actions(report: CompletenessReport) -> list[NextAction]:
                         f"{report.inference_refused}. Nothing here is lost; the profile "
                         "is the one thing your evidence cannot buy until that clears."
                     ),
-                    how="wait for the provider's reset, or replace the key under Manage → Keys",
+                    how=(
+                        "ask whoever runs this Wingman to clear it — AI costs are "
+                        "covered in the pilot, and fixing keys is the host's job, "
+                        "not yours"
+                        if report.funded
+                        else "wait for the provider's reset, or replace the key under Manage → Keys"
+                    ),
+                )
+            )
+        elif values.ready and not report.inference_available and report.funded:
+            # Funded hosted pilot: model access is the host's to switch on
+            # and AI costs are covered, so this person is never sent to
+            # Manage → Keys as if provisioning were their job (slice 1).
+            actions.append(
+                NextAction(
+                    title="Ask your host to switch on model access for your values profile",
+                    why=(
+                        f"You have {values.captures} captures across {values.subtypes} kinds — "
+                        "more than enough to infer what you actually value. Inferring it takes "
+                        "a model call, and this workspace has no working model access yet, so "
+                        "the profile and its chart are the one thing your evidence cannot buy "
+                        "yet. AI costs are covered in the pilot — there is no key for you to "
+                        "buy or add."
+                    ),
+                    how="ask whoever runs this Wingman to enable model access for this workspace",
                 )
             )
         elif values.ready and not report.inference_available:
@@ -645,4 +682,5 @@ def compute_completeness(storage: Storage, config: Config) -> CompletenessReport
         operator_question=pending_question(config, storage),
         inference_available=inference_key(config) is not None and refused is None,
         inference_refused=describe(refused) if refused is not None else None,
+        funded=config.funded,
     )

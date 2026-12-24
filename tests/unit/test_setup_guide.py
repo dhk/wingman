@@ -34,15 +34,82 @@ def _guide(config=None) -> str:
         return render_setup_guide(config, compute_completeness(storage, config))
 
 
-def test_it_leads_with_what_this_workspace_still_needs(workspace: Path) -> None:
-    """Not a generic checklist: the outstanding work comes from completeness,
-    so there is one opinion about what matters next rather than two that can
-    drift apart."""
+def test_first_run_leads_with_promise_opener_and_doors(workspace: Path) -> None:
+    """Onboarding slice 1: a workspace with no finished steps gets the
+    promise, opener and doors — the completeness checklist, criteria
+    first, waits until goal and time are known. A checklist before
+    listening contradicts the opener."""
     guide = _guide()
 
+    assert "Job searching asks a lot of you" in guide
+    assert "emotional burden" in guide
+    assert "What do you want to achieve here today?" in guide
+    assert "What brought you here today?" in guide
+    assert "How much time do you have" in guide
+    assert "who drives" in guide
+    assert "in whatever form you have it" in guide
+    assert "LinkedIn, even if you are unhappy with it" in guide
+    assert "Values first is the recommendation" in guide
+    assert "Only five minutes?" in guide
+    assert "earned readout" in guide
+    # The deferred checklist, and its criteria-first head, are absent.
+    assert "What to do next" not in guide
+    assert "Set your job criteria" not in guide
+    assert guide.index("Job searching asks") < guide.index("Ways in")
+    assert guide.index("Ways in") < guide.index("Where to look")
+
+
+def test_established_workspace_keeps_the_completeness_checklist(workspace: Path) -> None:
+    """The other half of slice 1: once a step is finished, the guide is
+    the established rendering — completeness checklist, criteria among
+    the computed actions, finished steps named."""
+    from wingman.application.job_scoring import criteria_path
+
+    config = load_config()
+    criteria_path(config).write_text("# Job criteria\n\nAnything.\n", encoding="utf-8")
+
+    guide = _guide(config)
+
     assert "What to do next" in guide
-    assert "job criteria" in guide.lower()
+    assert "Already done here" in guide
+    assert "Job searching asks a lot of you" not in guide
     assert guide.index("What to do next") < guide.index("Where to look")
+
+
+def test_first_run_still_delivers_an_operator_message(workspace: Path) -> None:
+    """setup_guide acknowledges operator delivery after rendering, so the
+    first-run branch deferring the checklist must not burn a once-only
+    operator message unread (#224)."""
+    from wingman.infrastructure.broadcast import OperatorMessage
+
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        report = compute_completeness(storage, config)
+    report.operator_action = OperatorMessage(
+        id="test-operator-1",
+        action="Re-ingest your CV",
+        why="The parser changed.",
+        how="upload it again",
+    )
+
+    guide = render_setup_guide(config, report)
+
+    assert "Re-ingest your CV" in guide
+    assert "not something wingman measured" in guide
+    assert "Set your job criteria" not in guide
+
+
+def test_donation_protocol_is_copy_only_in_wingman_flow_docstring() -> None:
+    """Slice 1 donation: one optional $10 ask after the second payoff in
+    the conversation, no state, no cross-session memory claim."""
+    from wingman import mcp_server
+
+    doc = mcp_server.wingman_flow.__doc__ or ""
+    assert "https://buymeacoffee.com/davehk" in doc
+    assert "$10" in doc
+    assert "second substantial payoff" in doc
+    assert "never at welcome" in doc
+    assert "do not claim Wingman will remember" in doc
 
 
 def test_a_finished_step_is_named_as_finished(workspace: Path) -> None:
