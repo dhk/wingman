@@ -58,6 +58,14 @@ person, and seeing what it costs.
   feed falls back to the publication's index page.
 - Digest actions can be completed without hiding later evidence.
 - The overnight run no longer fails outright when only some targets fail.
+- On a shared box, the overnight run across tenants says a missing workspace
+  failed, and says so when every tenant was skipped with nothing enrolled.
+- Two digests written in the same second no longer overwrite each other, and a
+  bad path for the extra digest copy is reported as a copy error.
+- **See only what you typed.** `wingman telemetry show --typed`, or the
+  `telemetry` tool's `typed` action, lists your own messages. It covers harvested
+  Claude Code transcripts only: Wingman never receives what you type into other
+  clients.
 
 ### Fixes to your own record
 
