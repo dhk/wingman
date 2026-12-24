@@ -12,9 +12,10 @@ from test_oauth_browser import _csrf, _sign_in, _world
 
 from wingman.application.backup import create_backup
 from wingman.infrastructure import wispr_auth
-from wingman.infrastructure.config import Config
+from wingman.infrastructure.config import ENV_DATA_DIR, Config, load_config
 from wingman.infrastructure.storage import Storage
 from wingman.infrastructure.tenants import Tenant
+from wingman.mcp_server import transcript_sources
 
 CALLBACK = "https://wingman.example.com/setup/wispr/callback"
 
@@ -137,3 +138,30 @@ def test_backups_leave_the_sign_in_out(tmp_path: Path) -> None:
     report = create_backup(config, tmp_path / "backups")
     with tarfile.open(report.path) as archive:
         assert not [name for name in archive.getnames() if "wispr-signin" in name]
+
+
+def test_the_tool_revokes_only_when_confirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wispr: Wispr
+) -> None:
+    monkeypatch.setenv(ENV_DATA_DIR, str(tmp_path / "ws"))
+    config = load_config()
+    config.data_dir.mkdir(parents=True)
+    Storage(config.db_path).close()
+    wispr_auth.save_signin(config, "client-1", "refresh-secret")
+
+    preview = transcript_sources(action="disconnect")
+    assert "confirmed=true" in preview
+    assert wispr_auth.connected_since(config) and wispr.calls == []
+
+    assert "disconnected" in transcript_sources(action="disconnect", confirmed=True)
+    assert wispr_auth.connected_since(config) is None
+
+
+def test_the_page_says_when_wispr_did_not_confirm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wispr: Wispr
+) -> None:
+    client, config, csrf = signed_in(tmp_path, monkeypatch)
+    wispr_auth.save_signin(config, "client-1", "refresh-secret")
+    wispr.fail = "/oauth2/revoke"
+    page = client.post("/setup/wispr/disconnect", data={"_csrf": csrf})
+    assert "Remove Wingman from your connections" in page.text

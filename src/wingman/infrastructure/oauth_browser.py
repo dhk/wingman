@@ -430,7 +430,7 @@ def bind_oauth_browser(
         ui_keys,
         ui_oauth_setup,
         ui_upload,
-        ui_wispr_problem,
+        ui_wispr_notice,
     )
 
     prefix = local_prefix.rstrip("/")
@@ -559,7 +559,7 @@ def bind_oauth_browser(
             try:
                 state, location = await anyio.to_thread.run_sync(wispr.begin, auth[0])
             except WisprAuthError as exc:
-                return ui_wispr_problem(str(exc), status_code=502)
+                return ui_wispr_notice(f"Wispr Flow was not connected: {exc}.", status_code=502)
             response = RedirectResponse(location, status_code=303)
             response.set_cookie(
                 _WISPR_STATE_COOKIE,
@@ -588,7 +588,7 @@ def bind_oauth_browser(
             )
         except (WisprAuthError, OSError) as exc:
             reason = str(exc) if isinstance(exc, WisprAuthError) else "the sign-in was not saved"
-            return ui_wispr_problem(reason, status_code=400)
+            return ui_wispr_notice(f"Wispr Flow was not connected: {reason}.", status_code=400)
         response = RedirectResponse(sessions.public_path("/setup/"), status_code=303)
         response.delete_cookie(_WISPR_STATE_COOKIE, path=wispr_cookie_path)
         return response
@@ -597,7 +597,10 @@ def bind_oauth_browser(
         async def stop(request: Request) -> Response:
             auth = await authorized(request)
             assert auth is not None
-            await anyio.to_thread.run_sync(wispr_auth.disconnect, auth[0])
+            outcome = await anyio.to_thread.run_sync(wispr_auth.disconnect, auth[0])
+            if outcome == wispr_auth.NOT_CONFIRMED:
+                # The local copy is gone, so this is the only time to say so.
+                return ui_wispr_notice(outcome)
             return RedirectResponse(sessions.public_path("/setup/"), status_code=303)
 
         return await write(request, stop)

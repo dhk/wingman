@@ -4959,6 +4959,7 @@ def transcript_sources(
     lookback_days: int | None = None,
     folder: str | None = None,
     drive_query: str | None = None,
+    confirmed: bool = False,
 ) -> str:
     """Configure where call transcripts come from: action is list, add, update, remove, test,
     connect or disconnect.
@@ -4966,7 +4967,8 @@ def transcript_sources(
     kind is wispr_flow (optional folder), gemini_drive (optional drive_query) or
     file_drop (reads only the workspace's own drop folder). 'connect' says where
     the person signs in to Wispr Flow (on their Wingman page, never here);
-    'disconnect' revokes that sign-in. 'test' is a dry run that
+    'disconnect' revokes that sign-in: show the person what it says first, and
+    pass confirmed=true only after they agree. 'test' is a dry run that
     saves nothing; only file_drop can be tested so far. Nothing here fetches,
     extracts or files a transcript.
     """
@@ -4989,6 +4991,12 @@ def transcript_sources(
                     "Wingman cannot do this step from the conversation."
                 )
             if action == "disconnect":
+                if not confirmed and wispr_auth.connected_since(config):
+                    return (
+                        "This revokes and deletes the Wispr Flow sign-in; connecting again "
+                        "means signing in on the web. If the person agrees, call again "
+                        "with confirmed=true."
+                    )
                 return wispr_auth.disconnect(config)
             if action == "add":
                 return add_source(

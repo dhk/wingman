@@ -960,10 +960,10 @@ def _wispr_panel(config: Config, csrf_token: str) -> str:
     return f'<div class="panel"><span class="stepno">Wispr Flow</span>{body}</div>'
 
 
-def ui_wispr_problem(reason: str, *, status_code: int) -> Response:
+def ui_wispr_notice(message: str, *, status_code: int = 200) -> Response:
     page = _page(
         "Wingman — Wispr Flow",
-        f'<div class="report-box err">Wispr Flow was not connected: {_e(reason)}.</div>'
+        f'<div class="report-box err">{_e(message)}</div>'
         '<p><a href="../">&larr; back to your workspace</a></p>',
     )
     page.status_code = status_code

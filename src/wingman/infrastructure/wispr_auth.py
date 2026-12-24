@@ -25,6 +25,10 @@ ISSUER = "https://mcp-auth.wisprflow.com"
 RESOURCE = "https://api.wisprflow.ai/connect/mcp"
 SIGNIN_DIR = "wispr-signin"
 _TIMEOUT = 15
+NOT_CONFIRMED = (
+    "Wingman deleted its copy of the Wispr Flow sign-in, but Wispr did not confirm "
+    "revoking it. Remove Wingman from your connections in Wispr Flow."
+)
 
 
 class WisprAuthError(RuntimeError):
@@ -169,7 +173,4 @@ def disconnect(config: Config) -> str:
         return "Wispr Flow is not connected."
     if record and _revoke(record):
         return "Wispr Flow is disconnected: the sign-in was revoked and deleted."
-    return (
-        "Wingman deleted its copy of the Wispr Flow sign-in, but Wispr did not confirm "
-        "revoking it. Remove Wingman from your connections in Wispr Flow."
-    )
+    return NOT_CONFIRMED
