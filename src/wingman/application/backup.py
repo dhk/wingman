@@ -32,7 +32,7 @@ _ARCHIVE_PREFIX = "wingman-backup-"
 # never belong inside a backup.
 # Transcript originals are promised gone after 90 days (RFC-094), which a copy
 # in an old backup would break; they can be fetched again from the source.
-_EXCLUDED_DIRS = {"backups", "demo", "transcript-originals"}
+_EXCLUDED_DIRS = {"backups", "demo", "transcript-originals", "wispr-signin"}
 
 
 class BackupReport(BaseModel):

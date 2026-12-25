@@ -203,6 +203,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `watchlist show` | `watchlist` |  |
 | cli | `transcripts intake` |  | Deliberately no tool: a model would not pass transcript text verbatim; the server is to fetch (RFC-094). |
 | cli | `transcripts sources add` | `transcript_sources` |  |
+| cli | `transcripts sources disconnect` | `transcript_sources` | Connecting is browser-only: it needs the signed-in setup page. |
 | cli | `transcripts sources list` | `transcript_sources` |  |
 | cli | `transcripts sources remove` | `transcript_sources` |  |
 | cli | `transcripts sources test` | `transcript_sources` |  |
@@ -338,4 +339,4 @@ are mechanically checked; their semantic accuracy still needs review.
 | mcp | `loop_answer` | `loop answer` | Same preview, confirm and exit transitions. |
 
 | cli | `loop validate` |  | Deliberately local authoring and CI validation of files; no remote arbitrary-path read tool. |
-| mcp | `transcript_sources` | `transcripts sources add`, `transcripts sources list`, `transcripts sources remove`, `transcripts sources test`, `transcripts sources update` |  |
+| mcp | `transcript_sources` | `transcripts sources add`, `transcripts sources disconnect`, `transcripts sources list`, `transcripts sources remove`, `transcripts sources test`, `transcripts sources update` |  |

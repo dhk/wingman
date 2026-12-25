@@ -1639,6 +1639,15 @@ would otherwise look exactly like success.
 reinstalls, restarts and health-checks. Reach for it when the software
 changed, not when a key or a registry line did.
 
+### Connecting Wispr Flow (RFC-094)
+
+Nothing to configure beyond the web sign-in above: the setup page gains a
+**Wispr Flow** panel, and the server registers itself with Wispr when someone
+connects, with `…/setup/wispr/callback` as the return address. Each person's
+sign-in is `wispr-signin/signin.json` in their workspace (mode 0600, not in
+backups). Whoever can read the service account's files can read it, and with it
+that person's meetings.
+
 ## 10. Google Drive push for backups + digests (RFC-053, #205)
 
 Optional, per-account, opt-in: `wingman backup` and `wingman overnight`'s

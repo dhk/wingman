@@ -190,6 +190,7 @@ from wingman.application.triage import (
 )
 from wingman.domain.outreach import OutreachPurpose
 from wingman.domain.person import FeedAttribution, FeedKind, FeedSource, Person
+from wingman.infrastructure import wispr_auth
 from wingman.infrastructure.broadcast import acknowledge_delivery
 from wingman.infrastructure.config import Config, load_config
 from wingman.infrastructure.gdrive_auth import GDriveAuthError
@@ -5218,12 +5219,16 @@ def transcript_sources(
     lookback_days: int | None = None,
     folder: str | None = None,
     drive_query: str | None = None,
+    confirmed: bool = False,
 ) -> str:
-    """Configure where call transcripts come from: action is list, add, update, remove, or test.
+    """Configure where call transcripts come from: action is list, add, update, remove, test,
+    connect or disconnect.
 
     kind is wispr_flow (optional folder), gemini_drive (optional drive_query) or
-    file_drop (reads only the workspace's own drop folder). No credentials are
-    stored: connectors are signed in on the client. 'test' is a dry run that
+    file_drop (reads only the workspace's own drop folder). 'connect' says where
+    the person signs in to Wispr Flow (on their Wingman page, never here);
+    'disconnect' revokes that sign-in: show the person what it says first, and
+    pass confirmed=true only after they agree. 'test' is a dry run that
     saves nothing; only file_drop can be tested so far. Nothing here fetches,
     extracts or files a transcript.
     """
@@ -5235,7 +5240,24 @@ def transcript_sources(
     try:
         with Storage(config.db_path) as storage:
             if action == "list":
-                return list_sources(storage)
+                since = wispr_auth.connected_since(config)
+                state = f"connected {since}" if since else "not connected"
+                return f"{list_sources(storage)}\nWispr Flow sign-in: {state}."
+            if action == "connect":
+                if not _WEB_SIGNIN_URL:
+                    return "Connecting Wispr Flow needs the shared server's web sign-in."
+                return (
+                    f"Open {_WEB_SIGNIN_URL}, sign in, and choose Connect Wispr Flow. "
+                    "Wingman cannot do this step from the conversation."
+                )
+            if action == "disconnect":
+                if not confirmed and wispr_auth.connected_since(config):
+                    return (
+                        "This revokes and deletes the Wispr Flow sign-in; connecting again "
+                        "means signing in on the web. If the person agrees, call again "
+                        "with confirmed=true."
+                    )
+                return wispr_auth.disconnect(config)
             if action == "add":
                 return add_source(
                     source_id,
@@ -5260,7 +5282,7 @@ def transcript_sources(
                 return check_source(source_id, storage, config)
     except (IngestError, OSError) as exc:
         return f"transcript_sources failed: {exc}"
-    return f"unknown action {action!r}; use list, add, update, remove, or test."
+    return f"unknown action {action!r}; use list, add, update, remove, test, connect or disconnect."
 
 
 @server.tool()
@@ -6602,6 +6624,8 @@ def _probe_bind(host: str, port: int) -> None:
 _OAUTH_IDENTITY_PATH: Path | None = None
 #: The issuers this process trusts, set beside it; 'tenant_admin approve' binds
 #: a new person's subject under every one of them (#658).
+#: Where a person signs in on the web; empty unless the shared server offers it.
+_WEB_SIGNIN_URL = ""
 _OAUTH_TRUSTED_ISSUERS: tuple[str, ...] = ()
 
 
@@ -6688,6 +6712,8 @@ def _bind_oauth(app: Any, args: argparse.Namespace, prefix: str, index: Any) -> 
     if browser_settings is not None:
         from wingman.infrastructure.oauth_browser import OAuthBrowserSessions, bind_oauth_browser
 
+        global _WEB_SIGNIN_URL
+        _WEB_SIGNIN_URL = browser_settings.public_url("/login")
         bind_oauth_browser(
             app,
             prefix,

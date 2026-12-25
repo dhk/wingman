@@ -1896,6 +1896,12 @@ JSON file, keeps the original for 90 days, defers one that is not ready, keeps a
 health-related one as a link only, and flags a probable duplicate. Originals are
 left out of backups. Expiry runs on intake and in the overnight run.
 
+**Connecting (slice 2b).** A person connects from their signed-in setup page,
+never from a link the conversation hands out: an approval link that can be
+started by one person and finished by another would attach the second person's
+meetings to the first. The sign-in is in `wispr-signin/` in the workspace, owner
+only, and left out of backups. Nothing is fetched yet.
+
 **No MCP counterpart for intake.** The server is to fetch recordings itself, so
 that a model never carries transcript text.
 
