@@ -444,20 +444,42 @@ def status() -> str:
             ),
         ]
     if inference_key(config) is None:
-        lines.append(
-            "Model calls: UNAVAILABLE — no model key for this workspace, so values, "
-            "assessments, briefs and every other model-backed step will fail. Everything "
-            "above is read from local data and is unaffected. Add a key on your own "
-            "Wingman page under Manage → Keys (my_urls gives you the address), or ask "
-            "whoever runs this Wingman."
-        )
+        if config.funded:
+            # Funded hosted pilot: AI costs are covered and model access
+            # is the host's to switch on — never send this person to
+            # Manage → Keys as if keys were their job (slice 1).
+            lines.append(
+                "Model calls: UNAVAILABLE — this workspace has no working model "
+                "access yet, so values, assessments, briefs and every other "
+                "model-backed step will fail. Everything above is read from "
+                "local data and is unaffected. AI costs are covered in the "
+                "pilot and there is no key for you to buy or add — ask whoever "
+                "runs this Wingman to enable model access."
+            )
+        else:
+            lines.append(
+                "Model calls: UNAVAILABLE — no model key for this workspace, so values, "
+                "assessments, briefs and every other model-backed step will fail. Everything "
+                "above is read from local data and is unaffected. Add a key on your own "
+                "Wingman page under Manage → Keys (my_urls gives you the address), or ask "
+                "whoever runs this Wingman."
+            )
     elif (refused := model_rejection(config)) is not None:
-        lines.append(
-            f"Model calls: UNAVAILABLE — {describe_model_rejection(refused)}. Values, assessments, briefs "
-            "and every other model-backed step will fail until that clears. Everything "
-            "above is read from local data and is unaffected. A new key under Manage → "
-            "Keys takes effect at once; otherwise ask whoever runs this Wingman."
-        )
+        if config.funded:
+            lines.append(
+                f"Model calls: UNAVAILABLE — {describe_model_rejection(refused)}. Values, assessments, briefs "
+                "and every other model-backed step will fail until that clears. Everything "
+                "above is read from local data and is unaffected. AI costs are covered "
+                "in the pilot and fixing keys is the host's job, not yours — ask "
+                "whoever runs this Wingman to clear it."
+            )
+        else:
+            lines.append(
+                f"Model calls: UNAVAILABLE — {describe_model_rejection(refused)}. Values, assessments, briefs "
+                "and every other model-backed step will fail until that clears. Everything "
+                "above is read from local data and is unaffected. A new key under Manage → "
+                "Keys takes effect at once; otherwise ask whoever runs this Wingman."
+            )
     return "\n".join(lines)
 
 
@@ -631,8 +653,12 @@ def completeness(as_html: bool = False) -> str:
     ordered list, hardest-working first, each naming what the gap costs and
     the exact sentence that closes it. Answer from that list rather than
     reciting the counts — and never invent a next step that is not in it,
-    since the ordering is deliberate (job criteria first because every
-    scored opening depends on it).
+    since the ordering is deliberate for an established or returning
+    workspace (job criteria first among computed actions because every
+    scored opening depends on it; an operator entry still leads). A
+    first-run workspace asking how to start gets setup_guide's promise,
+    opener and doors instead — the checklist waits there until goal and
+    time are known (onboarding slice 1).
 
     One entry may be marked '[from the operator of this machine]' and
     carry an attribution line (issue #224). That one leads the list, and
@@ -1424,6 +1450,16 @@ def wingman_flow() -> str:
     Established workspaces get the three-card flow below unchanged.
     Detection is read-only signals only — no new storage, no inference
     about the person.
+
+    Donation protocol (slice 1, copy only — no state is stored): after
+    the second substantial payoff IN THIS CONVERSATION — job criteria
+    confirmed, or a company shortlist reviewed — make one optional ask:
+    a suggested $10 contribution via https://buymeacoffee.com/davehk.
+    Optional, changes nothing about access, and never at welcome, at
+    sign-in/claim, or at the first earned readout. If they skip or
+    decline, stop asking in this conversation. Nothing records that the
+    ask happened, so do not claim Wingman will remember it across
+    sessions.
 
     Collects and infers nothing here in code (AGENTS.md invariant 9,
     "partial truth over polished fiction" — no new inference logic): the
@@ -2987,18 +3023,32 @@ def setup_guide() -> str:
     Answers from THIS workspace rather than reciting a generic checklist.
     Somebody who uploaded a CV an hour ago and is then told to upload a CV
     stops trusting the rest of the advice, so finished steps are named as
-    finished and the outstanding work comes from `completeness` — one
-    opinion about what matters next, not two that can drift apart.
+    finished and, for an established workspace, the outstanding work comes
+    from `completeness` — one opinion about what matters next, not two
+    that can drift apart.
+
+    A workspace with no finished steps gets the first-run shape instead
+    (onboarding slice 1): the trust-forward promise, the achieve /
+    brought-you-here / time-and-who-drives opener, and goal/time-framed
+    doors with Values recommended for somebody dissatisfied with no
+    target job description, five-minute start-and-pause included. The
+    completeness checklist is deferred there until goal and time are
+    known. An operator action or question still appears in that branch —
+    delivery is acknowledged after rendering, so deferring the checklist
+    must not burn a once-only message.
 
     It also knows whether this is a hosted tenant or somebody running their
     own copy. A tenant's overnight run already happens for them; telling
     them to schedule one is the most common wrong answer and sends them
     after somebody else's job.
 
-    Present its sections in order and do not reorder the next-steps list —
-    the ordering is deliberate (job criteria first, because every scored
-    opening depends on a document that takes ten minutes, unless the
-    operator of this machine has broadcast something, which leads). A step
+    Present its sections in order. In the established branch, do not
+    reorder the next-steps list — the ordering is deliberate (job
+    criteria first among computed actions, because every scored opening
+    depends on a document that takes ten minutes, unless the operator of
+    this machine has broadcast something, which leads). In the first-run
+    branch there is no checklist to reorder: run the opener one question
+    at a time and let their goal and time pick the door. A step
     carrying an attribution line is that operator's instruction — or their
     question — not a reading of this workspace; relay it with the
     attribution attached (issue #224). A question is answered with the

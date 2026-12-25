@@ -579,3 +579,77 @@ def test_pov_action_counts_five_followed_people_at_five_unfollowed_companies(
     assert report.companies == []
     titles = [action.title for action in next_actions(report)]
     assert "Build POV cards for 5 followed people" in titles
+
+
+def _values_ready_report(workspace: Path):
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        report = compute_completeness(storage, config)
+    report.values.captures = report.values.min_items
+    report.values.subtypes = report.values.min_subtypes
+    report.values.profile_built = False
+    report.inference_available = False
+    return report
+
+
+def test_funded_workspace_is_never_sent_to_manage_keys(workspace: Path) -> None:
+    """Onboarding slice 1: a funded hosted pilot covers AI costs and model
+    access is the host's to switch on. Telling that person to add a key
+    under Manage → Keys makes provisioning their job; the action must ask
+    the host instead, in both the no-key and provider-refused branches."""
+    report = _values_ready_report(workspace)
+    report.funded = True
+    report.inference_refused = None
+
+    actions = next_actions(report)
+    rendered = "\n".join(f"{a.title} {a.why} {a.how}" for a in actions)
+    assert "Manage → Keys" not in rendered
+    assert "Add a model key" not in rendered
+    assert "AI costs are covered in the pilot" in rendered
+    assert "whoever runs this Wingman" in rendered
+
+    report.inference_refused = "the provider refused the key (usage limits)"
+    actions = next_actions(report)
+    rendered = "\n".join(f"{a.title} {a.why} {a.how}" for a in actions)
+    assert "Manage → Keys" not in rendered
+    assert "host's job, not yours" in rendered
+
+
+def test_unfunded_workspace_keeps_the_manage_keys_copy(workspace: Path) -> None:
+    """The funded branch must not leak into self-hosted/unfunded copy,
+    where adding their own key really is one of the two remedies."""
+    report = _values_ready_report(workspace)
+    report.funded = False
+    report.inference_refused = None
+
+    titles = [a.title for a in next_actions(report)]
+    assert "Add a model key to unlock your values profile" in titles
+    rendered = "\n".join(a.how for a in next_actions(report))
+    assert "Manage → Keys" in rendered
+
+    report.inference_refused = "the provider refused the key (usage limits)"
+    rendered = "\n".join(a.how for a in next_actions(report))
+    assert "replace the key under Manage → Keys" in rendered
+
+
+def test_status_funded_copy_never_sends_them_to_manage_keys(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """status() is the first surface checked when model calls fail; its
+    funded branch carries the same rule as completeness."""
+    from wingman import mcp_server
+
+    config = load_config().model_copy(update={"funded": True})
+    monkeypatch.setattr(mcp_server, "_ready_config", lambda: config)
+    monkeypatch.setattr(mcp_server, "inference_key", lambda cfg: None)
+
+    reported = mcp_server.status()
+    assert "Model calls: UNAVAILABLE" in reported
+    assert "Manage → Keys" not in reported
+    assert "AI costs are covered in the pilot" in reported
+    assert "no key for you to buy or add" in reported
+
+    unfunded = load_config().model_copy(update={"funded": False})
+    monkeypatch.setattr(mcp_server, "_ready_config", lambda: unfunded)
+    reported = mcp_server.status()
+    assert "Manage → Keys" in reported
