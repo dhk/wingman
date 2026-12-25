@@ -265,6 +265,11 @@ def _finished_steps(report: CompletenessReport) -> list[str]:
         done.append("job criteria set, so openings are scored")
     if report.values.profile_built:
         done.append("a values profile built")
+    # Interview answers count before any profile is built from them: somebody
+    # who just did the Values-first path is not a first run (#705).
+    captures = sum(entry.count for entry in report.interview)
+    if captures:
+        done.append(f"{captures} interview answer{'s' if captures != 1 else ''} captured")
     if report.people or report.unfollowed_people:
         done.append(f"{len(report.people) + report.unfollowed_people} people tracked")
     return done

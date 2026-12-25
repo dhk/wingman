@@ -76,6 +76,25 @@ def test_established_workspace_keeps_the_completeness_checklist(workspace: Path)
     assert guide.index("What to do next") < guide.index("Where to look")
 
 
+def test_interview_captures_alone_end_the_first_run(workspace: Path) -> None:
+    """The recommended Values-first path fills nothing but captures, and
+    must not be answered with the welcome and an invitation to start over."""
+    from wingman.application.interview import capture_interview_reaction
+
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        capture_interview_reaction(
+            "values_pro", "Ada Lovelace", "she showed her work", config, storage
+        )
+
+    guide = _guide(config)
+
+    assert "Job searching asks a lot of you" not in guide
+    assert "Where you are with wingman" in guide
+    assert "What to do next" in guide
+    assert "1 interview answer captured" in guide
+
+
 def test_first_run_still_delivers_an_operator_message(workspace: Path) -> None:
     """setup_guide acknowledges operator delivery after rendering, so the
     first-run branch deferring the checklist must not burn a once-only
