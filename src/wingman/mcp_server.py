@@ -1571,6 +1571,7 @@ def wingman_flow() -> str:
     from wingman.application.interview import capture_progress_summary
     from wingman.application.job_scoring import load_criteria
     from wingman.domain.profile import ItemStatus, ProfileItemKind
+    from wingman.infrastructure.tenants import is_tenant_config
 
     has_assessed = False
     persona_active = False
@@ -1608,6 +1609,20 @@ def wingman_flow() -> str:
     )
 
     if first_run:
+        # Who can read the record depends on where this is running (#704).
+        if config is not None and is_tenant_config(config):
+            who_can_see = (
+                "this is a hosted pilot; other users cannot see their "
+                "workspace; the host can access the underlying record to "
+                "run and support the service and will not share it or use "
+                "it outside Wingman without their permission"
+            )
+        else:
+            who_can_see = (
+                "this workspace is kept by this Wingman installation, not "
+                "by a hosted service; whoever controls the machine it runs "
+                "on can access the underlying record"
+            )
         return (
             "wingman_flow — first run. This workspace is brand new (no "
             "interview captures, no assessed opportunities, no job "
@@ -1646,11 +1661,8 @@ def wingman_flow() -> str:
             "everything now. Context is carried, so they never repeat "
             "themselves. Only their own words become evidence, gaps "
             "stay gaps, and Wingman never sends anything for them.\n"
-            "4. Access disclosure, upfront, before any capture: this "
-            "is a hosted pilot; other users cannot see their "
-            "workspace; the host can access the underlying record to "
-            "run and support the service and will not share it or use "
-            "it outside Wingman without their permission; when Wingman "
+            "4. Access disclosure, upfront, before any capture: "
+            f"{who_can_see}; when Wingman "
             "uses an AI model, the relevant excerpts are sent to that "
             "provider to do the work. Say it plainly, once, without "
             "burying it — then move on.\n"

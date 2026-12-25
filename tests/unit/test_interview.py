@@ -22,6 +22,7 @@ from wingman.domain.profile import (
 )
 from wingman.infrastructure.config import ENV_DATA_DIR, Config, load_config
 from wingman.infrastructure.storage import Storage
+from wingman.infrastructure.tenants import TENANT_CONFIG_SOURCE
 
 PAGE = b"<html><head><title>An Essay</title></head><body><p>Some argument.</p></body></html>"
 WHY_AGREE = "This matches how I think about it — I've seen the same pattern firsthand."
@@ -455,8 +456,7 @@ def test_mcp_wingman_flow_empty_workspace_runs_first_run_script(workspace: Confi
     # orientation + disclosure before capture
     assert "three layers" in result
     assert "tools pop up when useful" in result
-    assert "other users cannot see their workspace" in result
-    assert "host can access the underlying record" in result
+    assert "can access the underlying record" in result
     assert "sent to that provider" in result
     # doors, Values-first recommendation, five-minute pause
     assert "resume in whatever form they have it" in result
@@ -478,6 +478,33 @@ def test_mcp_wingman_flow_empty_workspace_runs_first_run_script(workspace: Confi
     assert "Pick up where I left off" not in result
     assert "Acting as: yourself." in result
     assert "Opportunities: none assessed yet." in result
+
+
+def test_mcp_wingman_flow_disclosure_on_a_local_install_claims_no_hosted_pilot(
+    workspace: Config,
+) -> None:
+    from wingman.mcp_server import wingman_flow
+
+    result = wingman_flow()
+    assert "hosted pilot" not in result
+    assert "other users cannot see" not in result
+    assert "whoever controls the machine" in result
+    assert "sent to that provider" in result
+
+
+def test_mcp_wingman_flow_disclosure_for_a_tenant_names_the_hosted_pilot(
+    workspace: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wingman import mcp_server
+
+    tenant = Config(data_dir=workspace.data_dir, data_dir_source=f"{TENANT_CONFIG_SOURCE} (x)")
+    monkeypatch.setattr(mcp_server, "_ready_config", lambda: tenant)
+
+    result = mcp_server.wingman_flow()
+    assert "this is a hosted pilot" in result
+    assert "other users cannot see their workspace" in result
+    assert "host can access the underlying record" in result
+    assert "whoever controls the machine" not in result
 
 
 def test_mcp_wingman_flow_established_workspace_keeps_three_cards(workspace: Config) -> None:
