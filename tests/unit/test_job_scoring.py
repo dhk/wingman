@@ -449,15 +449,32 @@ def test_mcp_job_criteria_roundtrip(workspace: Config) -> None:
 
     Storage(workspace.db_path).close()
     assert "No job-criteria.md yet" in job_criteria("show")
-    assert "SEEDING" in job_criteria("review")
+    seeding = job_criteria("review")
+    assert "SEEDING" in seeding
+    # hybrid seeding: draft from record with citations, hard filters fresh
+    assert "Hybrid seeding" in seeding
+    assert "career_profile" in seeding and "evidence" in seeding
+    assert "every proposed line carries" in seeding
+    assert "labeled inference" in seeding
+    assert "a line you cannot cite becomes a question" in seeding
+    assert "Ask hard filters and the tie-breaker fresh" in seeding
+    assert "comp floor" in seeding
+    assert "earned readout" in seeding
     assert "Saved job-criteria.md" in job_criteria("save", text=CRITERIA)
     assert "No crypto" in job_criteria("show")
-    assert "REVIEW" in job_criteria("review")  # same loop, review mode now
+    review = job_criteria("review")
+    assert "REVIEW" in review  # same loop, review mode now
+    assert "Hybrid seeding" not in review  # review unchanged
     assert "failed" in job_criteria("save", text="  ")
     assert "unknown action" in job_criteria("nope")
     # the docstring carries the interview protocol (RFC-025/030/031 convention)
     assert "AskUserQuestion" in (job_criteria.__doc__ or "")
     assert "confirms the wording" in (job_criteria.__doc__ or "")
+    doc = job_criteria.__doc__ or ""
+    assert "hybrid draft" in doc
+    assert "cannot cite is a question" in doc
+    assert "Hard filters and the" in doc and "asked fresh" in doc
+    assert "earned readout" in doc
 
 
 def test_budget_drop_records_name_urls_and_cutting_budget(

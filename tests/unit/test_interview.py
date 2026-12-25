@@ -22,6 +22,7 @@ from wingman.domain.profile import (
 )
 from wingman.infrastructure.config import ENV_DATA_DIR, Config, load_config
 from wingman.infrastructure.storage import Storage
+from wingman.infrastructure.tenants import TENANT_CONFIG_SOURCE
 
 PAGE = b"<html><head><title>An Essay</title></head><body><p>Some argument.</p></body></html>"
 WHY_AGREE = "This matches how I think about it — I've seen the same pattern firsthand."
@@ -385,6 +386,14 @@ def test_mcp_perspectives_start_returns_branching_guidance(workspace: Config) ->
     assert "writing to add" in result
     assert "interview_react" in result
     assert "Pick up where I left off" not in result  # nothing captured yet
+    # recommendation context: dissatisfied/no-JD -> Name people first,
+    # 12-15 min with readout, five-minute start-and-pause, choice preserved
+    assert "Recommendation context" in result
+    assert "no target job description" in result
+    assert "Name people FIRST as recommended" in result
+    assert "12-15 min with the per-person readout" in result
+    assert "five-minute start-and-pause" in result
+    assert "never force Values" in result
 
 
 def test_mcp_perspectives_start_promotes_resume_when_captures_exist(
@@ -402,27 +411,117 @@ def test_mcp_perspectives_start_promotes_resume_when_captures_exist(
     assert "2 Values nominations" in result
 
 
-def test_mcp_wingman_flow_empty_workspace_names_all_destinations(workspace: Config) -> None:
+def test_mcp_interview_react_docstring_values_correction_timing() -> None:
+    """Values people: correction at readout replaces the capture-time value
+    question; mission/fallback keep RFC-057 timing."""
+    from wingman.mcp_server import interview_react as interview_react_tool
+
+    doc = interview_react_tool.__doc__ or ""
+    assert 'do NOT ask "What does that tell' in doc
+    assert "per-person readout" in doc
+    assert "How does that land" in doc
+    assert 'profile_manage(action="amend", value_statement=' in doc
+    assert 'A plain "yes" confirms' in doc
+    assert "stores NO value statement" in doc
+    assert "not an indictment" in doc
+    assert "entrepreneurship" in doc
+    assert "gentle, caring leadership and" in doc
+    assert "Earned readout" in doc
+    assert "my_values" in doc
+    # RFC-057 timing retained for company-naming subtypes, said plainly
+    assert "values_fallback_pro/con" in doc
+    assert "mission_alignment_pro/con" in doc
+    assert "RFC-057 timing is retained" in doc
+
+
+def test_mcp_wingman_flow_empty_workspace_runs_first_run_script(workspace: Config) -> None:
+    """Onboarding slice 1: a brand-new workspace gets the promise/opener/
+    orientation/doors script, not the returning-user three cards."""
     from wingman.mcp_server import wingman_flow
 
     result = wingman_flow()
-    assert result.startswith("wingman_flow — front-door orientation")
-    # the three question cards
-    assert "What do you understand of Wingman?" in result
-    assert "How do you like to learn?" in result
-    assert "What's top of mind for you right now?" in result
-    # all five named routing destinations
+    assert result.startswith("wingman_flow — first run.")
+    # trust-forward promise, in substance verbatim
+    assert "Job searching asks a lot of you, so Wingman carries the context" in result
+    assert "respect your time and the emotional burden" in result
+    assert "gaps stay gaps until we develop them together" in result
+    # opener questions
+    assert "What do you want to achieve here today?" in result
+    assert "What brought you here today?" in result
+    assert "How much time do you have?" in result
+    assert "who drives" in result
+    # the returning-user cards are not the first-run opener
+    assert "What do you understand of Wingman?" not in result
+    assert "What's top of mind for you right now?" not in result
+    # orientation + disclosure before capture
+    assert "three layers" in result
+    assert "tools pop up when useful" in result
+    assert "can access the underlying record" in result
+    assert "sent to that provider" in result
+    # doors, Values-first recommendation, five-minute pause
+    assert "resume in whatever form they have it" in result
+    assert "LinkedIn even if they are unhappy with it" in result
+    assert "recommend Values first" in result
+    assert "Choice preserved" in result
+    assert "pause at the time boundary" in result
+    assert "earned readout" in result
+    assert "12-15" in result
+    # routing destinations still named
     assert "perspectives_start" in result
     assert "job_criteria" in result
     assert "people_deep_dive" in result and "company_deep_dive" in result
     assert "digest()" in result
     assert "corpus" in result
-    # does not gate perspectives_start — reachable, not a required first step
-    assert "does not gate or replace perspectives_start" in result
-    # no prior interview progress claimed in a fresh workspace
+    # slice-1 guardrails: no claim-at-readout / payoff / donation promises
+    assert "claim" not in result.lower()
+    assert "buymeacoffee" not in result.lower()
     assert "Pick up where I left off" not in result
     assert "Acting as: yourself." in result
     assert "Opportunities: none assessed yet." in result
+
+
+def test_mcp_wingman_flow_disclosure_on_a_local_install_claims_no_hosted_pilot(
+    workspace: Config,
+) -> None:
+    from wingman.mcp_server import wingman_flow
+
+    result = wingman_flow()
+    assert "hosted pilot" not in result
+    assert "other users cannot see" not in result
+    assert "whoever controls the machine" in result
+    assert "sent to that provider" in result
+
+
+def test_mcp_wingman_flow_disclosure_for_a_tenant_names_the_hosted_pilot(
+    workspace: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wingman import mcp_server
+
+    tenant = Config(data_dir=workspace.data_dir, data_dir_source=f"{TENANT_CONFIG_SOURCE} (x)")
+    monkeypatch.setattr(mcp_server, "_ready_config", lambda: tenant)
+
+    result = mcp_server.wingman_flow()
+    assert "this is a hosted pilot" in result
+    assert "other users cannot see their workspace" in result
+    assert "host can access the underlying record" in result
+    assert "whoever controls the machine" not in result
+
+
+def test_mcp_wingman_flow_established_workspace_keeps_three_cards(workspace: Config) -> None:
+    """Any prior signal — here one interview capture — keeps the returning
+    three-card flow unchanged."""
+    from wingman.mcp_server import wingman_flow
+
+    with Storage(workspace.db_path) as storage:
+        capture_interview_reaction("values_pro", "Jane Goodall", WHY_PRO, workspace, storage)
+
+    result = wingman_flow()
+    assert result.startswith("wingman_flow — front-door orientation")
+    assert "What do you understand of Wingman?" in result
+    assert "How do you like to learn?" in result
+    assert "What's top of mind for you right now?" in result
+    assert "does not gate or replace perspectives_start" in result
+    assert "first run" not in result.lower()
 
 
 def test_mcp_wingman_flow_is_persona_scoped(workspace: Config) -> None:

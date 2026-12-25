@@ -1910,3 +1910,61 @@ calls made while a co-pilot is working. Grant and use require OAuth, a grant
 lasts 14 days by default and 90 at most, and persona migration is out of scope
 (all decided 2026-12-23). Design and security review: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
 owner accepts it and it has an independent security review.
+
+## RFC-096: First-run onboarding protocol — promise, opener, earned readout, correction timing, hybrid criteria — Durable decision
+
+**Decision (2026-12-23, onboarding slice 1).** A brand-new workspace —
+detected read-only from existing signals only (no interview captures in
+scope, no assessed opportunities, no job-criteria document, no career
+roles; no new storage) — gets a first-run script from `wingman_flow`
+instead of the returning three cards, which established workspaces keep
+unchanged. The script states the trust-forward promise upfront ("Job
+searching asks a lot of you, so Wingman carries the context and the
+friction… Every session ends with what you've earned and where you'll
+resume."), asks achieve-today / brought-you-here / time-and-who-drives as
+free text, orients in three record layers with tools popping up when
+needed, discloses host/provider access before any capture, and offers
+goal/time-framed doors: resume in whatever form they have it, LinkedIn
+even if they are unhappy with it, or a guided interview. Dissatisfied
+with direction but no target job description recommends Values first,
+choice preserved; five minutes means start Values and pause at the time
+boundary. Full Values with readout is 12–15 minutes and is never sold as
+five.
+
+**Earned readout.** Every finished or paused loop ends brief: what they
+built, what it unlocks, the next step with its rough time cost, and
+permission to stop and resume at the named pending step. No points, no
+gamification; gaps stay gaps. Deeper value-axes synthesis (`my_values`)
+is offered as a choice after a complete Values section, not a default.
+
+**Correction timing (amends RFC-057 for `values_pro`/`values_con`
+only).** Capture is why + intensity, echo verbatim, save — no
+capture-time "What does that tell us you value?" After the pro reasons:
+debrief (professional values, not an indictment; entrepreneurship and
+gentle, caring, collaborative leadership both legitimate), then
+per-person readout con-then-pro #2/#1/#3 quoting the verbatim why with a
+tentative labeled inference and "How does that land?" The person's
+corrected wording, echoed and confirmed, becomes the value statement via
+`profile_manage` amend; a plain "yes" stores no value statement.
+Company-naming subtypes (`values_fallback_*`, `mission_alignment_*`)
+keep RFC-057 capture-time timing until separately designed. UX-0001's
+naming order is corrected to match the implemented protocol: pro names
+→ con names → con reasons → pro reasons.
+
+**Hybrid criteria seeding (amends RFC-035 seeding protocol; review
+unchanged).** Role families, strong attractors, and anti-signals are
+drafted from the record with per-line citations and inference labels for
+the person's correction; an uncited line is a question, never a draft
+claim. Hard filters and tie-breaker are always asked fresh. Only
+confirmed wording saves, as before.
+
+**Donation (recorded, not yet product behavior).** Suggested one-time
+contribution is $10 via Buy Me a Coffee
+(https://buymeacoffee.com/davehk), asked once after the second
+substantial payoff (criteria confirmed or company shortlist reviewed) —
+not at welcome, claim, or first earned readout; optional, changes
+nothing about access, skip means stop asking. Slice 1 carries this
+decision only: no asked-once state, payoff counting, pre-claim work, or
+claim-at-readout is implemented or promised by this entry. Those are
+later slices and must not be described as supported until built and
+tested.

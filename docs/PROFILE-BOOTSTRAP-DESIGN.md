@@ -238,10 +238,20 @@ value dimensions from this data) and v3 (a radar-chart visualization of
 those dimensions) are separate, later slices of issue #240 — nothing here
 does either.
 
-### What it tells you that you value (issue #343, RFC-057)
+### What it tells you that you value (issue #343, RFC-057; timing amended onboarding slice 1)
 
-The same six subtypes ask one more question, between the "why" and the
-strength question above:
+For the company-naming subtypes (`values_fallback_pro/con`,
+`mission_alignment_pro/con`), the same question is still asked between the
+"why" and the strength question above. For Values people
+(`values_pro`/`values_con`) it is **not** asked during capture any more:
+capture is why + strength, echo, save; after the pro reasons a debrief and
+per-person readout (con then pro, #2/#1/#3) quotes the verbatim why, offers
+a tentative inference labeled as Wingman's, and asks how it lands. The
+person's corrected wording, echoed and confirmed, becomes the value
+statement via `profile_manage` amend; a plain "yes" stores nothing. Six
+repetitions during capture was burden without signal; the readout asks once
+per person, in context, with something to react to. The RFC-057 question,
+retained for company-naming subtypes:
 
 > **What does that tell us you value?**
 
@@ -273,7 +283,7 @@ than replacing it.
 | Tier | Ask | Commitment |
 |---|---|---|
 | 1 — zero-commitment | React to 2-3 pieces of content the user already has in mind (agree/disagree + one line why) | Minutes; no account of themselves beyond reactions |
-| 2 — light values | Values (pro/con dinner-guest question, or the proud-to-buy/never-buy company fallback if people-naming struggles) and Mission alignment (pro/con org question), each con-then-pro with ask-#2-first nested inside | Still short, first real values + mission-fit signal |
+| 2 — light values | Values (pro names → con names → con reasons → pro reasons, ask-#2-first nested inside, then debrief + per-person readout; or the proud-to-buy/never-buy company fallback if people-naming struggles) and Mission alignment (pro/con org question) | 12–15 min with readout, five-minute start-and-pause available; first real values + mission-fit signal |
 | 3 — deeper, opt-in | Company-alignment variant reactions once a job-search target exists; resume/LinkedIn mined for anything usable; option to attach a blog/writing if they have one (the existing writer's path) | Ongoing, as engagement builds |
 
 Tier progression is not product-enforced (see "Open questions" for the
@@ -288,6 +298,19 @@ interview instead? Content routes to the corpus (`wingman corpus add`);
 "interview" starts tier 1 (Alignment of perspective) and hands off to
 `wingman interview`/`interview_react` for tiers 2+. Neither branch gates
 the other — this is the front door, not a wizard that walks every tier.
+
+**First-run recommendation context (onboarding slice 1).** The trust ladder
+is the default only when no stronger signal exists. A first-run arrival who
+is dissatisfied, has direction but no target job description, is recommended
+**Values first** — values and people-fit before criteria, because there is
+no target to score against yet — with résumé or LinkedIn evidence, in
+whatever form they have it (even a LinkedIn profile they are unhappy with),
+as the other legitimate entry door. Choice preserved; Values is never
+forced, and five minutes means start-and-pause at the time boundary with an
+earned readout. `wingman_flow`'s first-run branch (promise → achieve /
+brought-you-here / time-and-who-drives → orientation with host/provider
+disclosure → doors) carries this routing; established workspaces keep the
+returning three-card flow.
 
 ## Architecture — what already exists to reuse
 

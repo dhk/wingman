@@ -823,12 +823,24 @@ def job_criteria(action: str = "show", text: str = "") -> str:
     to get the packet. (2) Walk its five areas one at a time, with
     AskUserQuestion where the client supports it: in review mode read
     what the current document says about the area first and offer
-    Keep / Update; in seeding mode ask fresh. (3) Draft the full
+    Keep / Update. In seeding mode, hybrid draft: role families, strong
+    attractors, and anti-signals are drafted from the record — values
+    corrections, career profile, stated goal — each proposed line cited
+    to its source and labeled inference where it goes beyond the source,
+    for the user to correct; a line you cannot cite is a question to
+    ask, never a draft claim. Pull citations first via career_profile,
+    evidence, and the interview captures. Hard filters and the
+    tie-breaker are always asked fresh — location/remote, comp floor,
+    minimum scope, industries they will not touch, and what wins between
+    good options cannot be inferred honestly. (3) Draft the full
     document, show it, and iterate until the user confirms the wording.
     (4) Only after explicit confirmation call 'save'. The criteria are
     the user's own words — never save wording they have not seen; the
     judge treats this document as the only authority on what they care
-    about.
+    about. End seeding with an earned readout: what was built (criteria
+    in their confirmed words), what it unlocks (openings and companies
+    can now be screened against it), the next step with its time cost,
+    and permission to stop and resume later.
     """
     from wingman.application.job_scoring import (
         CRITERIA_FILENAME,
@@ -998,8 +1010,11 @@ def interview_react(
       path is a model quietly tidying the user's words before calling
       this tool; never do that.
     - BP-07, name the reason for an odd order: say once, in the section's
-      opening explainer, why con comes before pro and nominee #2 before
-      #1 — said, it reads as craft; unsaid, it reads as arbitrary.
+      opening explainer, why names come pro-then-con but reasons are
+      asked con-then-pro, and nominee #2 before #1 — said, it reads as
+      craft; unsaid, it reads as arbitrary. State the Hitler exclusion
+      upfront for values_con: too easy a nomination to discriminate
+      anything about their actual values.
     - BP-08, empty is a valid answer: if nothing comes to mind, one
       anchor-first re-ask only — "the last thing you sent someone, or
       argued with" for Alignment of perspective; "an organization you've
@@ -1030,45 +1045,84 @@ def interview_react(
     agent's protocol to follow, same as qa_capture/resolve_requirement
     elsewhere in this codebase.
 
-    The value statement (RFC-057, issue #343) — ask for the same subtypes
-    intensity covers (values_pro/con, values_fallback_pro/con,
-    mission_alignment_pro/con); NOT for alignment_of_perspective or
-    network_admired. Ask it AFTER 'why' and BEFORE the intensity card, as
-    its own free-text question (BP-02, one decision per card):
+    The value statement — timing now differs by subtype. For Values
+    people ('values_pro'/'values_con') do NOT ask "What does that tell
+    us you value?" during capture: capture why + intensity, echo
+    verbatim, save, and let the per-person readout below produce the
+    value statement from the user's own correction. Six repetitions of
+    that question during capture is burden without signal; the readout
+    asks it once per person, in context, with something to react to.
+    For the company-naming subtypes ('values_fallback_pro/con',
+    'mission_alignment_pro/con') RFC-057 timing is retained until
+    separately designed: ask AFTER 'why' and BEFORE the intensity card,
+    as its own free-text question (BP-02):
 
         "What does that tell us you value?"
 
-    Capture the answer VERBATIM in value_statement, in their own words —
-    free text, never preset options (BP-03: this is substance, not
-    structure), never tidied or rephrased by you. The point is that a
-    nomination on its own records a verdict about somebody ELSE, and half
-    of these sections are condemnations by design; this turns one into a
-    positive statement about the person answering ("I value people having
-    the information they need to choose"), which is what a later value-axis
-    pass actually needs.
+    Either way the stored value_statement is the person's own words,
+    verbatim — free text, never preset options (BP-03), never tidied or
+    rephrased by you, and never your inference that they merely agreed
+    with. The point is that a nomination on its own records a verdict
+    about somebody ELSE, and half of these sections are condemnations
+    by design; the value statement turns one into a positive statement
+    about the person answering ("I value people having the information
+    they need to choose"), which is what a later value-axis pass
+    actually needs. If an RFC-057 answer just restates the 'why' (still
+    about the nominee — "he lied to Congress"), re-ask ONCE, pointed at
+    them rather than the nominee: "and what does that say about what
+    YOU value?" Never a third attempt (BP-08) — an empty or repeated
+    answer is a valid one, and an omitted value_statement still saves
+    the capture. Echo an RFC-057 value statement in the BP-06
+    confirm-before-save step alongside the 'why', on its own visually
+    distinct line and equally verbatim. Same
+    protocol-not-code-enforcement status as everything else here.
 
-    Two things to watch, because this question is harder than it looks:
-    - If the answer just restates the 'why' (still about the nominee —
-      "he lied to Congress"), re-ask ONCE, pointed at them rather than the
-      nominee: "and what does that say about what YOU value?" Never a
-      third attempt (BP-08) — an empty or repeated answer is a valid one,
-      and an omitted value_statement still saves the capture.
-    - Never supply the value yourself, not even as an illustrative
-      example. A model naming the value and the person agreeing is exactly
-      the inference this field exists to replace.
-    Echo it in the BP-06 confirm-before-save step alongside the 'why', on
-    its own visually distinct line and equally verbatim ("…and this as
-    what it tells you you value: …") — it is the person's own words, held
-    to the same standard as the evidence quote itself. Same
-    protocol-not-code-enforcement status as everything else here: omitting
-    it saves the capture with the field unset, so ask it rather than
-    relying on a rejection to catch a skipped question.
+    Values debrief and per-person readout (values_pro/values_con only)
+    — after the pro reasons, before any next section. First explain
+    what just happened, in substance: these questions are designed to
+    understand what their values might look like in a professional
+    setting; it is not an indictment of anything — some people value
+    entrepreneurship, others gentle, caring leadership and
+    collaboration — and it will come up when identifying companies
+    they want to work at and people they want to work with. Then read
+    back one person at a time, con side first then pro, #2/#1/#3
+    within each side, ending on the positive side:
+
+        "For [name], you said: '[their verbatim why].' What I hear
+        resonating there is [tentative inference, labeled as yours].
+        How does that land — what fits, what doesn't, and how would
+        you put it?"
+
+    Their corrected wording is the value statement: echo it verbatim,
+    and on their confirmation save it with
+    profile_manage(action="amend", value_statement=<their exact
+    words>) against that capture. A plain "yes" confirms your
+    inference but stores NO value statement — agreement with your
+    wording is never recorded as their words. If they correct the why
+    itself, amend that too, same echo-before-save gate. If the session
+    pauses before the readout, the whys stand saved with no value
+    statement invented to fill the gap; name the pending readout in
+    the earned readout below.
+
+    Earned readout — every finished or paused loop ends with one,
+    brief: what they built (for Values: six people, why each resonates
+    or repels, corrections in their own words — or, paused, exactly
+    how far they got), what it unlocks (Wingman can test companies
+    and people for fit against it), the next step with its rough time
+    cost, and permission to stop and resume at the named pending step.
+    No points, no gamification; gaps stay gaps. After a complete
+    Values section, offer the deeper value-axes synthesis (my_values)
+    as a choice, not a default — six captures meet its floor, but the
+    per-person readout may already be payoff enough for today. The
+    same earned-readout ending applies when any other category here
+    finishes or pauses, scaled to what was actually captured.
 
     Sentiment intensity (RFC-049, issue #240 v1) — ask for Values and
     Mission alignment (values_pro/con, values_fallback_pro/con,
     mission_alignment_pro/con); NOT asked for alignment_of_perspective or
-    network_admired, which stay exactly as they were. After the value
-    statement above and BEFORE the BP-06 echo-and-save step, ask ONE extra
+    network_admired, which stay exactly as they were. After the 'why'
+    (and the value statement, where RFC-057 timing still asks it) and
+    BEFORE the BP-06 echo-and-save step, ask ONE extra
     structured question — a single-select card, options for structure
     since this is a scale choice, not evidence (BP-03): "How strongly do
     you feel about this?" with options 'mild' / 'moderate' / 'strong'
@@ -1248,13 +1302,24 @@ def perspectives_start() -> str:
       tool's return says so); promoted to first when present, describing
       what's already captured.
     - React to things I've read — suggested first step when nothing's
-      been captured yet: 2-3 things they agree with, 2-3 they don't,
-      ~10 min. Drives interview_react with subtype
-      'alignment_of_perspective_agree'/'_disagree'.
-    - Name people — three they'd have dinner with, three they'd hate to
-      be listed beside, ~8 min. Drives interview_react with subtype
-      'values_pro'/'values_con' (or the 'values_fallback_*' company
-      variant if naming people is hard).
+      been captured yet and no stronger signal exists: 2-3 things they
+      agree with, 2-3 they don't, ~10 min. Drives interview_react with
+      subtype 'alignment_of_perspective_agree'/'_disagree'.
+    - Name people — three they'd be delighted to have dinner with,
+      three they'd be horrified to be listed beside, 12-15 min with
+      the per-person readout (a five-minute start-and-pause is fine:
+      Wingman owns the clock, stops at a natural break, and ends with
+      an earned readout naming the pending step). Drives
+      interview_react with subtype 'values_pro'/'values_con' (or the
+      'values_fallback_*' company variant if naming people is hard).
+      Recommendation context: when the opener signals dissatisfied,
+      direction but no target job description — frustrated, outgrown
+      a manager or role, allergic to job-search friction — present
+      Name people FIRST as the recommended door, with the reason
+      (values and people-fit before criteria, because there is no
+      target to score against yet), choice preserved. Résumé or
+      LinkedIn evidence, in whatever form they have it, is the other
+      legitimate door in that case; never force Values.
     - Name organisations — places they'd want, or refuse, to be
       associated with, ~8 min. Drives interview_react with subtype
       'mission_alignment_pro'/'mission_alignment_con'.
@@ -1308,9 +1373,11 @@ def perspectives_start() -> str:
         'start?"\n\n'
         f"{resume_line}"
         "- React to things I've read (suggested first step if nothing's captured yet "
-        "— 2-3 things you agree with, 2-3 you don't, ~10 min)\n"
-        "- Name people (three you'd have dinner with, three you'd hate to be listed "
-        "beside, ~8 min)\n"
+        "and no stronger signal exists — 2-3 things you agree with, 2-3 you don't, "
+        "~10 min)\n"
+        "- Name people (three you'd be delighted to have dinner with, three you'd "
+        "be horrified to be listed beside, 12-15 min with the per-person readout; "
+        "five-minute start-and-pause available)\n"
         "- Name organisations (places you'd want — or refuse — to be associated with, "
         "~8 min)\n"
         f"- I do have writing to add{corpus_note} (skip the interview — use 'wingman "
@@ -1320,8 +1387,15 @@ def perspectives_start() -> str:
         "Before the card: 2-3 sentences (BP-01) — what Perspectives is, that only "
         "their own words ever become evidence, that nothing is saved until they "
         "confirm it, and that every option stays reachable in any order, any number "
-        "of times, forever (BP-09, no gating). Then call interview_react for the "
-        "chosen category — see its own docstring for that category's protocol."
+        "of times, forever (BP-09, no gating). Recommendation context: if the "
+        "opener signalled dissatisfied, direction but no target job description, "
+        "present Name people FIRST as recommended — values and people-fit before "
+        "criteria, because there is no target to score against yet — with résumé "
+        "or LinkedIn evidence in whatever form they have it as the other "
+        "legitimate door; choice preserved, never force Values. Five minutes "
+        "means start Name people and pause at the time boundary with an earned "
+        "readout. Then call interview_react for the chosen category — see its "
+        "own docstring for that category's protocol."
     )
 
 
@@ -1334,6 +1408,22 @@ def wingman_flow() -> str:
     don't know where to start. perspectives_start stays the direct entry
     point for anyone who already knows they want it; this tool routes
     everyone else, including into perspectives_start itself.
+
+    First-run branch (onboarding slice 1): when cheap existing signals
+    say this workspace is brand new — no interview captures in scope, no
+    assessed opportunities, no job-criteria document, no career roles —
+    the return is the first-run script instead of the three cards below:
+    the trust-forward promise verbatim, then achieve-today /
+    brought-you-here / time-and-who-drives, tailored orientation with
+    host/provider access disclosed upfront before any capture, and
+    goal/time-framed doors (resume in whatever form they have it,
+    LinkedIn even if they are unhappy with it, guided interview).
+    Dissatisfied with direction but no target job description routes to
+    a Values-first recommendation, choice preserved; five minutes means
+    start Values and pause at the time boundary with an earned readout.
+    Established workspaces get the three-card flow below unchanged.
+    Detection is read-only signals only — no new storage, no inference
+    about the person.
 
     Collects and infers nothing here in code (AGENTS.md invariant 9,
     "partial truth over polished fiction" — no new inference logic): the
@@ -1442,14 +1532,32 @@ def wingman_flow() -> str:
     persona is active.
     """
     from wingman.application.coaching import get_active_persona
+    from wingman.application.interview import capture_progress_summary
+    from wingman.application.job_scoring import load_criteria
+    from wingman.domain.profile import ItemStatus, ProfileItemKind
+    from wingman.infrastructure.tenants import is_tenant_config
 
     has_assessed = False
     persona_active = False
+    first_run = False
     config = _ready_config()
     if config is not None:
         with Storage(config.db_path) as storage:
             has_assessed = storage.count_opportunities() > 0
-            persona_active = get_active_persona(storage, config) is not None
+            active_persona = get_active_persona(storage, config)
+            persona_active = active_persona is not None
+            persona_id = active_persona.persona_id if active_persona is not None else None
+            has_captures = capture_progress_summary(storage, persona_id=persona_id) is not None
+            has_roles = any(
+                item.kind is ProfileItemKind.ROLE and item.status is ItemStatus.ACTIVE
+                for item in storage.list_profile_items()
+            )
+            first_run = (
+                not has_captures
+                and not has_assessed
+                and not has_roles
+                and load_criteria(config) is None
+            )
 
     opportunities_line = (
         "Opportunities: at least one has been assessed already."
@@ -1463,6 +1571,108 @@ def wingman_flow() -> str:
         if persona_active
         else ""
     )
+
+    if first_run:
+        # Who can read the record depends on where this is running (#704).
+        if config is not None and is_tenant_config(config):
+            who_can_see = (
+                "this is a hosted pilot; other users cannot see their "
+                "workspace; the host can access the underlying record to "
+                "run and support the service and will not share it or use "
+                "it outside Wingman without their permission"
+            )
+        else:
+            who_can_see = (
+                "this workspace is kept by this Wingman installation, not "
+                "by a hosted service; whoever controls the machine it runs "
+                "on can access the underlying record"
+            )
+        return (
+            "wingman_flow — first run. This workspace is brand new (no "
+            "interview captures, no assessed opportunities, no job "
+            "criteria, no career roles yet), so run the first-run script "
+            "below instead of the returning-user cards. Present one "
+            "question at a time (BP-02), explain before asking (BP-01), "
+            "and keep exits reachable on every question — 'skip this "
+            "one', 'nothing in particular', and \"I'm done for now\" are "
+            "complete answers, never pressed (BP-04/BP-08). Suggest, "
+            "never gate (BP-09): every door stays open, stop is always "
+            "available.\n\n"
+            "1. Welcome, with the promise stated upfront, in substance "
+            'verbatim: "Job searching asks a lot of you, so Wingman '
+            "carries the context and the friction. Start with whatever "
+            "you have — a resume, LinkedIn, a role you're eyeing, or "
+            "just dissatisfaction with where you are. We'll suggest the "
+            "next step, respect your time and the emotional burden, and "
+            "show our evidence: your words stay yours, inference is "
+            "labeled and correctable, and gaps stay gaps until we "
+            "develop them together. Every session ends with what you've "
+            "earned and where you'll resume.\"\n"
+            "2. Opener, free text, no presets (a menu would shape the "
+            'answers this routes on): "What do you want to achieve '
+            'here today?" then, only if not already answered, "What '
+            'brought you here today?" then "How much time do you '
+            'have?" and who drives — them or Wingman. If Wingman '
+            "drives, make one recommendation with its reason and let "
+            "them veto it; if they drive, show the doors with time "
+            "costs and the suggested one marked.\n"
+            "3. Tailored orientation, about thirty seconds, shaped by "
+            "their answers: their record has three layers — who they "
+            "are and what they value; evidence of their work (resume, "
+            "LinkedIn, writing); and what they are aiming at (roles, "
+            "companies, people). Build only the layer today's goal "
+            "needs; tools pop up when useful rather than touring "
+            "everything now. Context is carried, so they never repeat "
+            "themselves. Only their own words become evidence, gaps "
+            "stay gaps, and Wingman never sends anything for them.\n"
+            "4. Access disclosure, upfront, before any capture: "
+            f"{who_can_see}; when Wingman "
+            "uses an AI model, the relevant excerpts are sent to that "
+            "provider to do the work. Say it plainly, once, without "
+            "burying it — then move on.\n"
+            "5. Doors, framed by their goal and time: resume in "
+            "whatever form they have it (upload on their page or paste "
+            "it; a few minutes to add); LinkedIn even if they are "
+            "unhappy with it (export or PDF); or a guided interview "
+            "loop via perspectives_start (Name people 12-15 min with "
+            "the per-person readout, react ~10 min, name organisations "
+            "~8 min). Meet them where they are — no door is a "
+            "prerequisite for another.\n\n"
+            "Routing from the opener answers (your judgment, not a "
+            "lookup table):\n"
+            "- Dissatisfied, direction but no target job description "
+            "(frustrated, outgrown a manager or role, allergic to "
+            "job-search friction) → recommend Values first via "
+            "perspectives_start Name people, with the reason: values "
+            "and people-fit before criteria, because there is no "
+            "target to score against yet. Choice preserved — resume "
+            "or LinkedIn evidence first is equally legitimate, never "
+            "force Values. Five minutes means start Values and pause "
+            "at the time boundary: Wingman owns the clock, stops at a "
+            "natural break, and ends with an earned readout naming "
+            "the pending step. Full Values with readout is 12-15 "
+            "minutes; never sell it as five.\n"
+            "- Target posting in hand → state the sequence out loud: "
+            "perspectives_start first if they want values evidence, "
+            "then job_criteria, then assess_job/assess_job_url, then "
+            f"pack.{job_search_caveat}\n"
+            "- Names a specific person or company → skip scaffolding; "
+            "people_deep_dive/company_deep_dive, or people_pov/"
+            "company_pov for a synthesized stance.\n"
+            "- Has writing to add → corpus ingestion directly "
+            "('wingman corpus add' or the client's upload path); "
+            "offer the interview afterward too, additive not "
+            "either/or.\n"
+            "- Vague / just checking in → one plain follow-up rather "
+            "than guessing; digest() only if it has content.\n\n"
+            "Every finished or paused loop ends with an earned "
+            "readout, brief: what they built, what it unlocks, the "
+            "next step with its rough time cost, and permission to "
+            "stop and resume at the named pending step. No points, no "
+            "gamification; gaps stay gaps.\n\n"
+            f"{interview_status()}\n"
+            f"{opportunities_line}"
+        )
 
     return (
         "wingman_flow — front-door orientation, one level above Perspectives. "

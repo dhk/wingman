@@ -4,6 +4,14 @@ Goals & Friction **0.3.0** works alongside the existing interview tools.
 No interview migration is included. This pilot ships the engine and one
 bundled loop; dossier flows and the public contribution workflow come later.
 
+**Not the first-run opener (onboarding slice 1).** Goals & Friction is an
+optional door, offered when goal/friction framing is what the person wants —
+it does not replace `wingman_flow`'s first-run script (promise → achieve /
+brought-you-here / time-and-who-drives → orientation → doors) and must not
+be run as duplicate goal intake after that opener has already collected
+today's goal. Its `want` card routing to `perspectives_start` remains the
+handoff when reactions are the better next step.
+
 ## Use from Claude
 
 Ask to list the interview loops, then start Goals & Friction. Three tools:
