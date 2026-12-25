@@ -1914,8 +1914,12 @@ denied by default. A co-pilot's writes go to a separate suggestions store and
 become evidence only when the owner confirms them. The owner pays for model
 calls made while a co-pilot is working. Grant and use require OAuth, a grant
 lasts 14 days by default and 90 at most, and persona migration is out of scope
-(all decided 2026-12-23). Design and security review: [`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). No code until the
-owner accepts it and it has an independent security review.
+(all decided 2026-12-23). Revocation applies from the next call; a call already
+running may finish (decided 2026-12-25). Design and security review:
+[`CO-PILOT-DESIGN.md`](CO-PILOT-DESIGN.md). An independent review of the design
+asked for changes that are now written in. No code until the owner accepts it,
+the session binding is proven and the authorization boundary has a source-level
+review.
 
 ## RFC-096: First-run onboarding protocol — promise, opener, earned readout, correction timing, hybrid criteria — Durable decision
 
