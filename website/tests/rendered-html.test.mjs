@@ -15,7 +15,8 @@ test("renders the three-part manual and full evidence specimen",async()=>{
   assert.match(html,/Part\s*(?:<!-- -->)?one/); assert.match(html,/Part\s*(?:<!-- -->)?two/); assert.match(html,/Part\s*(?:<!-- -->)?three/);
   assert.match(html,/Who do I talk to\?/); assert.match(html,/Why this conversation\?/); assert.match(html,/What do we talk about\?/);
   assert.match(html,/Led the move from Redshift to Snowflake across 40 pipelines/);
-  assert.match(html,/Do not skip/); assert.doesNotMatch(html,/actually|refuses to bluff/i);
+  assert.match(html,/Choose your journey/); assert.match(html,/five minutes and no energy/i);
+  assert.doesNotMatch(html,/Do not skip|first twenty minutes|actually|refuses to bluff/i);
 });
 
 test("renders every guide ask from the canonical data",async()=>{
