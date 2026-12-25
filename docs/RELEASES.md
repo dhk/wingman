@@ -4,6 +4,182 @@ Newest first. Versions are git tags; `wingman --version` reports the build
 you are running (hatch-vcs). Full decision history lives in
 [`RFC.md`](RFC.md).
 
+## Christmas Eve 2026: what we have
+
+No socks this year, just features. You can now just sign in: no more guarding a
+secret link like it's the last biscuit. This covers everything since v0.6.0
+(13 August 2026).
+
+### Things you can use
+
+#### Sign in. That's it.
+
+**What it is:** Invite-only sign-in replaces private secret links.
+
+**Why you care:** There's no magic URL to lose or leak. Your verified account opens your workspace.
+
+**How to get it:** Ask your operator for an invite. Connect Claude and sign in with the invited account.
+
+**PRs:** [#562](https://github.com/dhk/wingman/pull/562), [#564](https://github.com/dhk/wingman/pull/564), [#619](https://github.com/dhk/wingman/pull/619), [#633](https://github.com/dhk/wingman/pull/633)
+
+#### One key, and a running total
+
+**What it is:** All language-model use goes through OpenRouter, recorded per person.
+
+**Why you care:** You set up one key and can see estimated spend. Nothing gets cut off automatically.
+
+**How to get it:** Add your key on your sign-in page, unless your host is paying. Ask Claude about your usage.
+
+**PRs:** [#557](https://github.com/dhk/wingman/pull/557), [#672](https://github.com/dhk/wingman/pull/672)
+
+#### A front door and a test drive
+
+**What it is:** An orientation tool and a walkthrough with no setup.
+
+**Why you care:** You can see what Wingman does before feeding it your life story.
+
+**How to get it:** Ask Claude for the Wingman demo, or for help getting started.
+
+**PRs:** [#427](https://github.com/dhk/wingman/pull/427), [#432](https://github.com/dhk/wingman/pull/432)
+
+#### Interviews in bite-size cards
+
+**What it is:** Short guided interviews, starting with Goals & Friction and Values.
+
+**Why you care:** One card at a time beats a blank page. Nothing is saved until you confirm it.
+
+**How to get it:** Ask Claude to start an interview loop, or run `wingman loop start`.
+
+**PRs:** [#677](https://github.com/dhk/wingman/pull/677), [#683](https://github.com/dhk/wingman/pull/683)
+
+#### Your job hunt has stages now
+
+**What it is:** Seven stages from assessed to offer, rejected or withdrawn. Notes and objectives can also attach to companies and more.
+
+**Why you care:** You know where each opportunity stands, and it only moves when you say so.
+
+**How to get it:** Tell Claude an opportunity has moved on, or ask it to list your opportunities.
+
+**PRs:** [#676](https://github.com/dhk/wingman/pull/676)
+
+#### Find the gaps before the interviewer does
+
+**What it is:** Rubrics and a gap map that compare your profile with an engineering ladder.
+
+**Why you care:** You see what you can back up with evidence, and what you can't yet.
+
+**How to get it:** Ask Claude for a gap map, or run `wingman gap-map`.
+
+**PRs:** [#449](https://github.com/dhk/wingman/pull/449), [#450](https://github.com/dhk/wingman/pull/450)
+
+#### Show Wingman what good looks like
+
+**What it is:** Save good and bad examples with reasons. Relationship-log entries are marked as observed or endorsed.
+
+**Why you care:** Your taste is on record, and drafts you approved aren't mistaken for things people said.
+
+**How to get it:** Ask Claude to save something as a good or bad example.
+
+**PRs:** [#448](https://github.com/dhk/wingman/pull/448), [#431](https://github.com/dhk/wingman/pull/431)
+
+#### Fewer jobs slip past
+
+**What it is:** The whole current job board is scored, not only new postings. Ashby boards work properly.
+
+**Why you care:** A good role you missed last week can still turn up.
+
+**How to get it:** It happens in your overnight run.
+
+**PRs:** [#511](https://github.com/dhk/wingman/pull/511), [#492](https://github.com/dhk/wingman/pull/492)
+
+#### A calmer morning digest
+
+**What it is:** You can complete actions, pause noisy sources, and overnight runs survive partial failures.
+
+**Why you care:** Less repeat noise, and one broken feed doesn't sink the whole run.
+
+**How to get it:** Ask Claude for your digest. Ask it to pause a source you're tired of.
+
+**PRs:** [#470](https://github.com/dhk/wingman/pull/470), [#595](https://github.com/dhk/wingman/pull/595), [#602](https://github.com/dhk/wingman/pull/602), [#689](https://github.com/dhk/wingman/pull/689)
+
+#### Fix your own record
+
+**What it is:** Correct transcription errors. LinkedIn imports update contacts instead of duplicating them.
+
+**Why you care:** Typos don't become part of your career story.
+
+**How to get it:** Ask Claude to correct a profile item, or re-import your LinkedIn export.
+
+**PRs:** [#508](https://github.com/dhk/wingman/pull/508), [#606](https://github.com/dhk/wingman/pull/606)
+
+#### See only what you typed
+
+**What it is:** A view of your own messages, without the machine chatter.
+
+**Why you care:** You can retrace what you asked for. It covers harvested Claude Code transcripts only.
+
+**How to get it:** Run `wingman telemetry show --typed`. Telemetry is opt-in.
+
+**PRs:** [#692](https://github.com/dhk/wingman/pull/692)
+
+### Back-end gibberish and product malarkey
+
+#### Run the server from a chat
+
+**What it is:** A super user can invite, approve and choose funding from Claude. Approving from chat needs an optional server helper.
+
+**Why you care:** Letting someone in no longer has to mean opening a terminal.
+
+**PRs:** [#659](https://github.com/dhk/wingman/pull/659), [#660](https://github.com/dhk/wingman/pull/660), [#662](https://github.com/dhk/wingman/pull/662)
+
+#### The server updates itself at night
+
+**What it is:** A timer redeploys the shared service when `main` has moved, once installed. `wg reload` applies registry changes without a restart.
+
+**Why you care:** Merged work reaches people by morning. A failed build still needs a human.
+
+**PRs:** [#540](https://github.com/dhk/wingman/pull/540), [#680](https://github.com/dhk/wingman/pull/680)
+
+#### One shared service, not one server each
+
+**What it is:** The per-account server setup is retired.
+
+**Why you care:** There's one thing to run and fix.
+
+**PRs:** [#675](https://github.com/dhk/wingman/pull/675)
+
+#### Call transcripts: the plumbing
+
+**What it is:** Source configuration, dry runs, and intake of one Wispr Flow recording file, kept 90 days.
+
+**Why you care:** It's groundwork. The server doesn't fetch recordings yet, and nothing is filed from them.
+
+**PRs:** [#686](https://github.com/dhk/wingman/pull/686), [#691](https://github.com/dhk/wingman/pull/691)
+
+#### Co-pilot: designed, not built
+
+**What it is:** A proposal to let someone you choose help in your workspace, with expiring access.
+
+**Why you care:** Help without handing over the keys. It still needs approval and an independent security review.
+
+**PRs:** [#688](https://github.com/dhk/wingman/pull/688)
+
+#### We wrote down what good looks like
+
+**What it is:** Version 1 of the job-search experience charter.
+
+**Why you care:** Product decisions now have something to be checked against.
+
+**PRs:** [#693](https://github.com/dhk/wingman/pull/693)
+
+#### Release notes get a web page
+
+**What it is:** The website builds a releases page from the release notes file.
+
+**Why you care:** You update one file and the page follows.
+
+**PRs:** [#698](https://github.com/dhk/wingman/pull/698), [#699](https://github.com/dhk/wingman/pull/699)
+
 ## Unreleased — since v0.6.0, as of 2026-12-23
 
 v0.6.0 took other people's material in. Since then the work has been letting
@@ -58,6 +234,14 @@ person, and seeing what it costs.
   feed falls back to the publication's index page.
 - Digest actions can be completed without hiding later evidence.
 - The overnight run no longer fails outright when only some targets fail.
+- On a shared box, the overnight run across tenants says a missing workspace
+  failed, and says so when every tenant was skipped with nothing enrolled.
+- Two digests written in the same second no longer overwrite each other, and a
+  bad path for the extra digest copy is reported as a copy error.
+- **See only what you typed.** `wingman telemetry show --typed`, or the
+  `telemetry` tool's `typed` action, lists your own messages. It covers harvested
+  Claude Code transcripts only: Wingman never receives what you type into other
+  clients.
 
 ### Fixes to your own record
 

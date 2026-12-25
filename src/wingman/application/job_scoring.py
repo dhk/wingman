@@ -212,8 +212,19 @@ def render_interview(config: Config) -> str:
     if current is None:
         lines.append("Job criteria interview — SEEDING (no job-criteria.md yet).")
         lines.append(
-            "Walk the five areas below with the user, one at a time; capture "
-            "answers in their words."
+            "Hybrid seeding — do not make the user re-teach what the record "
+            "already holds. Before drafting, pull citations from "
+            "career_profile, evidence, and the interview captures (values "
+            "corrections especially). Draft role families, strong attractors, "
+            "and anti-signals from that record: every proposed line carries "
+            "its citation, anything beyond the source is labeled inference, "
+            "and a line you cannot cite becomes a question to ask, never a "
+            "draft claim. Ask hard filters and the tie-breaker fresh — "
+            "location/remote, comp floor, minimum scope, industries they "
+            "will not touch, and what wins between good options cannot be "
+            "inferred honestly. Walk the five areas below one at a time; "
+            "the user corrects drafts and answers fresh questions in their "
+            "own words."
         )
     else:
         stamp = f"last updated {age} day(s) ago" if age is not None else "age unknown"
@@ -233,6 +244,13 @@ def render_interview(config: Config) -> str:
         "iterate until the user confirms the wording, then call "
         "job_criteria(action='save'). Save nothing without confirmation."
     )
+    if current is None:
+        lines.append(
+            "End with an earned readout: what they built (criteria in their "
+            "confirmed words), what it unlocks (openings and companies can "
+            "now be screened against it), the next step with its time cost, "
+            "and permission to stop and resume later."
+        )
     return "\n".join(lines)
 
 

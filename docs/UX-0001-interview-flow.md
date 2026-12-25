@@ -109,10 +109,19 @@ prior captures exist. No option disabled, no tier locked (BP-09).
 | Option | Description |
 |---|---|
 | React to things I've read | Suggested first step · 2–3 you agree with, 2–3 you don't · ~10 min |
-| Name people | Three you'd have dinner with, three you'd hate to be listed beside · ~8 min |
+| Name people | Three you'd be delighted to have dinner with, three you'd be horrified to be listed beside · 12–15 min with per-person readout; five-minute start-and-pause available |
 | Name organisations | Places you'd want — or refuse — to be associated with · ~8 min |
 | I do have writing to add | Skip the interview — use the corpus path instead |
 | *Other* | Free text — always present, always last |
+
+**Recommendation context (onboarding slice 1).** React-first is the default
+only when no stronger signal exists. When the first-run opener signals
+dissatisfied, direction but no target job description, Name people is
+presented first as the recommended door — values and people-fit before
+criteria, because there is no target to score against yet — with résumé or
+LinkedIn evidence in whatever form the person has it as the other legitimate
+door. Choice preserved; Values is never forced. Five minutes means start
+Name people and pause at the time boundary with an earned readout (below).
 
 **Why a card and not a numbered menu:** a menu in prose has to be read, parsed,
 and replied to with a number the user then has to trust the model to interpret. A
@@ -184,38 +193,71 @@ No options offered — not even examples, which anchor the answer.
 ## 6. Tier 2: the ordered categories
 
 Values and Mission alignment reuse the same loop with an ordering discipline on
-top: **con block before pro block**, and **within each block, nominee #2 is asked
-about before #1**. The order is stated once, in the section explainer, and then
-simply followed.
+top: **names pro-then-con, reasons con-then-pro**, and **within each reason
+block, nominee #2 is asked about before #1**. The order is stated once, in the
+section explainer, and then simply followed. (This corrects v0.1's
+con-names-first sequence, which never matched `interview_react`'s implemented
+protocol.)
 
 **Sequence · Values**
 
 ```
-Name 3 con → why #2 → why #1 → why #3 → Name 3 pro → why #2, #1, #3
+Name 3 pro → Name 3 con → con why #2, #1, #3 → pro why #2, #1, #3
+→ debrief → per-person readout (con, then pro; #2, #1, #3)
+→ earned readout
 ```
 
-Ends on the pro block — the section closes warm. The naming card collects all
-three at once (multi-select is wrong here; it's three free-text slots in one card,
-or three quick cards — implementer's call, but never a preset list of people).
+Naming and reasoning are always separate turns. Reasons end on the pro block —
+the section closes warm. The naming card collects all three at once
+(multi-select is wrong here; it's three free-text slots in one card, or three
+quick cards — implementer's call, but never a preset list of people).
 
 **Explainer**
 
-> **Values.** I'll ask for three people you'd be uncomfortable being named
-> alongside first, then three you'd genuinely want dinner with — and for each one,
-> why, in your words. Doing the difficult list first is deliberate: it keeps the
-> easy list honest, and it means we finish on the people you admire.
+> **Values.** I'll ask for three people, living or dead, you'd be delighted to
+> have dinner with, then three you'd be horrified to be associated with — names
+> first, then why, in your words, starting with the difficult list so the easy
+> list stays honest and we finish on the people you admire. One exclusion
+> upfront: not Hitler — too easy a name to tell me anything about your values.
 >
-> *You've used 2 of 6 slots in this category. Public figures, colleagues, anyone —
-> you can also switch to organisations if naming people feels wrong.*
+> *Public figures, colleagues, anyone — you can also switch to organisations
+> if naming people feels wrong. About 12–15 minutes with the readout; if you
+> have five, we'll start and pause at the boundary.*
 
-**Naming card — `AskUserQuestion` · free text ×3 · `values_con`**
+**Naming cards — `AskUserQuestion` · free text ×3 · `values_pro`, then `values_con`**
 
-*Name up to three people you'd be uncomfortable being listed alongside.*
-One or two is fine. Names only for now — I'll ask why afterwards, one at a time.
+*Name up to three people you'd be delighted to have dinner with.* Then:
+*Name up to three people you'd be horrified to be associated with.*
+One or two is fine. Names only for now — why comes afterwards, one at a time,
+con side first.
 
-- three free-text slots
-- I'd rather name companies → switches to `values_fallback_con` ("never buy from" instead of "named alongside")
-- Skip the con list → goes straight to the pro block · nothing is required
+- three free-text slots per card
+- I'd rather name companies → switches to the `values_fallback_*` pair ("never buy from" instead of "named alongside")
+- Skip a list → nothing is required
+
+**Debrief and per-person readout · `values_pro`/`values_con` only**
+
+After the pro reasons, explain what just happened: the questions are designed
+to understand what their values might look like in a professional setting; it
+is not an indictment — some people value entrepreneurship, others gentle,
+caring leadership and collaboration — and it will come up when identifying
+companies they want to work at and people they want to work with.
+
+Then one person at a time, con then pro, #2/#1/#3: quote their verbatim why,
+offer a tentative inference labeled as Wingman's, ask "How does that land —
+what fits, what doesn't, and how would you put it?" Their corrected wording,
+echoed verbatim and confirmed, becomes the value statement via
+`profile_manage(action="amend", value_statement=…)`. This replaces the
+capture-time "What does that tell us you value?" question for Values people;
+a plain "yes" confirms the inference but stores no value statement.
+Mission/fallback subtypes keep RFC-057 capture-time timing until separately
+designed.
+
+**Earned readout.** Every finished or paused loop ends brief: what they
+built, what it unlocks, the next step with its rough time cost, and
+permission to stop and resume at the named pending step. No points, no
+gamification; gaps stay gaps. After a complete Values section, deeper
+value-axes synthesis (`my_values`) is offered as a choice, not a default.
 
 **Guardrail · `values_con` only.** Hitler is rejected by the capture layer here,
 and only here. Copy: *"That one's excluded — it's too easy a name to tell me
