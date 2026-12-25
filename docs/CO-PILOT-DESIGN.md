@@ -218,9 +218,39 @@ its own consent question. File it separately.
 2. Interview scope and suggestions, with owner review.
 3. Further scopes, one at a time, each with output tests.
 
-Before slice 1: prove the session binding on a running shared process, and get
-a source-level review of the authorization boundary and the tool inventory. A
-demonstration of the binding is necessary but not enough.
+Before slice 1: get a source-level review of the authorization boundary and the
+tool inventory. The session binding experiment below is done; it is necessary
+but not enough.
+
+### Session binding experiment (2026-12-25)
+
+Run against a second copy of the shared server at `678dc47`, on loopback, with
+made-up tenants, a test sign-in issuer and real MCP clients. It added test-only
+tools holding the binding in memory. The live service and real data were not
+used. None of that code is kept.
+
+| Check | Result |
+|---|---|
+| A tool sees its session id; it is stable and distinct per session | Yes |
+| Binding one session leaves the same person's other session alone | Yes |
+| Another workspace's sign-in, or none, presenting the session id | Refused by today's server (403, 401) |
+| A second sign-in for the same workspace, or its capability URL, presenting the id | **Admitted by today's server**; refused only by the test's own caller check |
+| Identity read from the current request | Correct on each call |
+| Identity saved when the session was created | **Stale**: it still named the first caller |
+| 400 interleaved calls, bound and unbound | No crossed workspace |
+| Session id after the client ended it, or after a restart | Refused (404) |
+
+So session binding can be built, with two requirements:
+
+- Today's session guard ties a session to a **workspace**, not a person. The
+  co-pilot check must compare the caller on every request.
+- Tools are not given the verified identity today. The bearer path must attach
+  it to each request; the experiment did this itself. A context variable will
+  not do.
+
+Not covered: the 30 minute idle expiry (the binding must be dropped with it),
+`enter` and `leave` racing calls, revocation, and tokens from the real
+provider.
 
 ### Acceptance tests
 
