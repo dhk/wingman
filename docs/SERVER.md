@@ -1373,7 +1373,8 @@ super_user = true          # may administer invites from chat; everyone else may
 service: `list` (reserved invites and the references of verified sign-ins
 waiting), `reserve <slug>` and `revoke <slug>` (preview first; they write only
 with `confirmed=true`), and `approve <slug> <ref>`. With the optional
-registration helper installed (RFC-086, OAuth runbook "Approving from chat")
+registration helper installed (RFC-086, OAuth runbook
+["Approving from chat"](OAUTH-LAUNCH-RUNBOOK.md#approving-from-chat-opt-in-658-rfc-086))
 `approve` previews, then admits the person on `confirmed=true`. Without it,
 `approve` **prints** the exact `sudo wingman tenant oauth-approve ...` command
 and never runs it. Either way the registry stays root-owned
