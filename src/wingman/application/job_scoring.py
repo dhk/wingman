@@ -299,6 +299,7 @@ JUDGE_SYSTEM_PROMPT = (
     "Return ONLY a JSON object: "
     '{"title": string (the role title as posted), '
     '"score": integer 0-100 (how well the posting matches the weighted wants), '
+    '"wants_score": integer 0-100 (the same match with every hard filter ignored), '
     '"hard_filter_failed": string (the criteria clause this posting violates, or "" if none), '
     '"hard_filter_quote": string (copied EXACTLY from the posting: the words that violate '
     'that clause, or "" if none), '
@@ -327,6 +328,7 @@ def build_judge_prompt(criteria: str, posting: str) -> str:
 class _Judgment(BaseModel):
     title: str = ""
     score: int = 0
+    wants_score: int | None = None
     hard_filter_failed: str = ""
     hard_filter_quote: str = ""
     reasons: list[str] = Field(default_factory=list)
@@ -368,18 +370,25 @@ def judge_posting(
         reasons.append(f"({dropped} unverifiable quote(s) dropped)")
     hard_filter = judgment.hard_filter_failed.strip()
     quote = judgment.hard_filter_quote.strip()
+    score = judgment.score
     if hard_filter:
         overturned = _unsupported_hard_filter(hard_filter, quote, posting, criteria)
         if overturned:
             reasons.append(overturned)
             hard_filter = ""
+            # The judge zeroes `score` for a filtered posting; once the filter
+            # is overturned, rank it on the wants alone (#544 review).
+            if judgment.wants_score is not None:
+                score = judgment.wants_score
+            else:
+                reasons.append("(no score without the filter was returned; shown as 0)")
         else:
             hard_filter = f'{hard_filter} (posting: "{fold_whitespace(quote)}")'
     return ScoredOpening(
         url=url,
         company=company,
         title=judgment.title.strip(),
-        score=max(0, min(100, judgment.score)),
+        score=max(0, min(100, score)),
         hard_filter_failed=hard_filter,
         reasons=reasons,
         quotes=quotes,
@@ -394,6 +403,41 @@ _GUESS_WORDS = re.compile(
     r"would (?:probably|likely)|is (?:probably|likely))\b",
     re.IGNORECASE,
 )
+_PERIODS = (
+    ("hour", re.compile(r"(?:\bper hour\b|/\s?h(?:ou)?r\b|\bhourly\b|\ban hour\b)", re.IGNORECASE)),
+    (
+        "month",
+        re.compile(r"(?:\bper month\b|/\s?mo(?:nth)?\b|\bmonthly\b|\ba month\b)", re.IGNORECASE),
+    ),
+    (
+        "year",
+        re.compile(
+            r"(?:\bper (?:year|annum)\b|/\s?y(?:ea)?r\b|\bannual(?:ly)?\b|\ba year\b)",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def _pay_period(text: str, amounts: list[float]) -> str | None:
+    """The pay period `text` states, or one its figures plainly imply.
+
+    Stated words win. Otherwise only unmistakable magnitudes count: a
+    five- or six-figure number is a salary, a two-digit one an hourly rate.
+    Anything else is unknown, and an unknown period is never compared.
+    """
+    stated = {name for name, pattern in _PERIODS if pattern.search(text)}
+    if len(stated) == 1:
+        return stated.pop()
+    if stated or not amounts:
+        return None
+    if min(amounts) >= 20_000:
+        return "year"
+    if max(amounts) < 1_000:
+        return "hour"
+    return None
+
+
 _PAY_WORDS = re.compile(r"\b(salary|base|pay|comp|compensation|wage|ote)\b", re.IGNORECASE)
 _FLOOR_WORDS = re.compile(
     r"\b(below|under|less than|lower than|beneath|minimum|floor|at least)\b", re.IGNORECASE
@@ -489,7 +533,13 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
         quoted = _amounts(quote)
         if not quoted:
             return kept + "the quoted words contain no pay figure to filter on."
-        if _FLOOR_WORDS.search(clause):
+        clause_period = _pay_period(clause, floor)
+        figures = [value for pair in _ranges(quote) for value in pair]
+        quote_period = _pay_period(quote, figures + _amounts(_RANGE.sub(" ", quote)))
+        # Pay in different (or unknown) periods is never compared: an hourly
+        # floor against an annual salary would clear the filter wrongly.
+        comparable = clause_period is not None and clause_period == quote_period
+        if comparable and _FLOOR_WORDS.search(clause):
             top, minimum = _published_top(quote, folded_posting), max(floor)
             if top is not None and top >= minimum:
                 return (

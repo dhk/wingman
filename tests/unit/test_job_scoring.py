@@ -706,3 +706,24 @@ def test_a_supported_pay_filter_is_not_overturned_by_other_figures(
     opening = _pay_verdict(_paid(band), quote, floor)
     assert opening.filtered
     assert quote in opening.hard_filter_failed
+
+
+def test_pay_in_different_periods_is_never_compared() -> None:
+    """Codex on #715: an hourly floor against an annual salary leaves the verdict."""
+    quote = "Base pay is $180,000 per year for a full-time, 40-hour week."
+    opening = _pay_verdict(POSTING + " " + quote, quote, "Base pay below $120 per hour")
+    assert opening.filtered
+
+
+def test_an_overturned_filter_ranks_on_the_wants_score() -> None:
+    """Codex on #715: the forced zero of a filtered verdict doesn't survive the overturn."""
+    band = "$190,000 - $230,000"
+    opening = judge_posting(
+        _paid(band),
+        PAY_CRITERIA,
+        RecordedProvider(
+            _judgment(hard_filter_failed=PAY_FLOOR, hard_filter_quote=band, score=0, wants_score=81)
+        ),
+    )
+    assert not opening.filtered
+    assert opening.score == 81
