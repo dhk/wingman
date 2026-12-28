@@ -69,7 +69,10 @@ def main() -> int:
                 args.home / ".config/systemd/user/wingman-mcp.service",
             )
         )
-    except PermissionError:
+    except OSError:
+        # EACCES, a symlink loop, EIO, ENAMETOOLONG...: something is there
+        # but cannot be read, so report it as configured-but-unreadable
+        # rather than letting a traceback escape (#641).
         configured = True
     if not configured:
         return 3
@@ -115,11 +118,15 @@ def main() -> int:
         print("  Version: (needs sudo)")
     except (OSError, UnicodeDecodeError):
         print("  Version: unavailable")
-    values: dict[str, str] = {}
-    try:
+
+    def oauth_config() -> Path:
         pointer = read(etc / "oauth-config-path")
-        config = Path(pointer.strip()) if pointer else etc / "oauth.env"
-        values = env_values(read(config) or "")
+        return Path(pointer.strip()) if pointer else etc / "oauth.env"
+
+    # Counts and notifications are reported separately, so one unreadable
+    # file cannot print a count and then contradict it (#641).
+    try:
+        values = env_values(read(oauth_config()) or "")
         identities_args = shlex.split(values.get("WINGMAN_OAUTH_ARGS", ""))
         identity_path = (
             Path(identities_args[identities_args.index("--oauth-identities") + 1])
@@ -132,17 +139,24 @@ def main() -> int:
             state_data = (
                 json.loads(state_text) if state_text is not None else {"pending": [], "invites": []}
             )
+            # Expired email invites keep their slug reserved but are not
+            # counted here, so this can be lower than oauth-invites shows.
             print(
-                f"  Pending: {len(state_data['pending'])}; outstanding invites: "
+                f"  Pending: {len(state_data['pending'])}; unexpired invites: "
                 f"{sum(1 for row in state_data['invites'] if row.get('expires_at', float('inf')) > time.time())}"
             )
         else:
-            print("  Pending / outstanding invites: unavailable")
+            print("  Pending / unexpired invites: unavailable")
+    except PermissionError:
+        print("  Pending / unexpired invites: (needs sudo)")
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        print("  Pending / unexpired invites: unavailable")
+    try:
         notification_values: dict[str, str] = {}
         for source in (
             args.home / ".config/wingman/wingman.env",
             args.home / ".config/wingman/secrets.env",
-            config,
+            oauth_config(),
             etc / "oauth-web.env",
         ):
             notification_values.update(env_values(read(source) or ""))
@@ -151,9 +165,9 @@ def main() -> int:
         )
         print(f"  Operator notifications: {notification}")
     except PermissionError:
-        print("  Pending / outstanding invites / operator notifications: (needs sudo)")
-    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
-        print("  Pending / outstanding invites / operator notifications: unavailable")
+        print("  Operator notifications: (needs sudo)")
+    except (OSError, ValueError):
+        print("  Operator notifications: unavailable")
     try:
         registry = read(etc / "tenants.toml")
         count = len(tomllib.loads(registry).get("tenant", [])) if registry is not None else 0
