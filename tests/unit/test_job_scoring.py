@@ -746,3 +746,28 @@ def test_a_figure_is_never_expanded_from_another_range_in_the_posting() -> None:
         posting, "US base salary is $190,000 per year.", "Base salary below $225,000 per year"
     )
     assert opening.filtered
+
+
+def test_currency_codes_are_read_as_pay() -> None:
+    """Codex on #715: "USD 180,000–200,000" is a range wholly below the floor."""
+    quote = "Base salary: USD 180,000–200,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote)
+    assert opening.filtered
+
+
+def test_a_requirement_the_posting_states_is_not_a_guess() -> None:
+    """Codex on #715: "expected to" quoted from the posting is the employer's words."""
+    criteria = "## Hard filters\n- No weekly travel\n"
+    quote = "You are expected to travel weekly."
+    opening = judge_posting(
+        POSTING + " " + quote,
+        criteria,
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed="Expected to travel weekly",
+                hard_filter_quote=quote,
+                score=0,
+            )
+        ),
+    )
+    assert opening.filtered

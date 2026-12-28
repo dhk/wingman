@@ -443,10 +443,20 @@ _FLOOR_WORDS = re.compile(
     r"\b(below|under|less than|lower than|beneath|minimum|floor|at least)\b", re.IGNORECASE
 )
 _NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?"
-_MONEY = re.compile(rf"[$£€]\s?{_NUMBER}\b")
+# A currency is a symbol or an ISO code ("USD 180,000"); codes map to the
+# symbol they share where one exists, so "$" and "USD" compare as one.
+_CURRENCY = r"(?:[$£€]|\b(?:USD|GBP|EUR|CAD|AUD)\b)"
+_CURRENCY_SYMBOL = {"USD": "$", "GBP": "£", "EUR": "€"}
+_MONEY = re.compile(rf"{_CURRENCY}\s?{_NUMBER}\b")
 # A range's upper end may share the lower end's currency symbol and scale:
 # "$190,000–230,000" and "$190-230k" are both one range (#544 review).
-_RANGE = re.compile(rf"[$£€]\s?{_NUMBER}\s*(?:-|–|—|to)\s*[$£€]?\s?{_NUMBER}\b", re.IGNORECASE)
+_RANGE = re.compile(
+    rf"{_CURRENCY}\s?{_NUMBER}\s*(?:-|–|—|to)\s*{_CURRENCY}?\s?{_NUMBER}\b", re.IGNORECASE
+)
+
+
+def _currencies(text: str) -> set[str]:
+    return {_CURRENCY_SYMBOL.get(found, found) for found in re.findall(_CURRENCY, text)}
 
 
 def _scaled(number: str, scale: str) -> float:
@@ -531,7 +541,10 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
     if not quote or fold_whitespace(quote) not in folded_posting:
         return kept + "the judge quoted nothing the posting states. Check it yourself."
     guess = _GUESS_WORDS.search(clause)
-    if guess and guess.group(0).lower() not in criteria.lower():
+    # A word the criteria or the quoted posting itself uses ("you are
+    # expected to travel weekly") is a statement, not the judge's guess.
+    stated = (criteria + " " + quote).lower()
+    if guess and guess.group(0).lower() not in stated:
         return kept + "it rests on a guess about the posting, not on what it states."
     floor = _amounts(clause)
     # Only a numeric pay limit needs a figure: "no commission-only roles" is
@@ -539,6 +552,10 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
     if floor and _PAY_WORDS.search(clause):
         quoted = _amounts(quote)
         if not quoted:
+            if re.search(r"\d", quote):
+                # A figure this parser can't read is not missing evidence:
+                # the verdict stands rather than clearing on a parse gap.
+                return ""
             return kept + "the quoted words contain no pay figure to filter on."
         clause_period = _pay_period(clause, floor)
         figures = [value for pair in _ranges(quote) for value in pair]
@@ -546,7 +563,7 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
         # Pay in different (or unknown) periods is never compared: an hourly
         # floor against an annual salary would clear the filter wrongly.
         # Nor is pay in different currencies: there is no conversion here.
-        currencies = set(re.findall(r"[$£€]", clause)) | set(re.findall(r"[$£€]", quote))
+        currencies = _currencies(clause) | _currencies(quote)
         comparable = (
             clause_period is not None and clause_period == quote_period and len(currencies) == 1
         )
