@@ -469,15 +469,15 @@ def _ranges(text: str) -> list[tuple[float, float]]:
     An abbreviated end borrows the other end's scale ("$190-230k"), but a
     number already written out in full keeps its value ("$190k–$230,000").
     """
-    found = []
-    for low, low_scale, high, high_scale in _RANGE.findall(text):
-        found.append(
-            (
-                _scaled(low, low_scale or (high_scale if _abbreviated(low) else "")),
-                _scaled(high, high_scale or (low_scale if _abbreviated(high) else "")),
-            )
-        )
-    return found
+    return [_range_bounds(match) for match in _RANGE.finditer(text)]
+
+
+def _range_bounds(match: re.Match[str]) -> tuple[float, float]:
+    low, low_scale, high, high_scale = match.groups(default="")
+    return (
+        _scaled(low, low_scale or (high_scale if _abbreviated(low) else "")),
+        _scaled(high, high_scale or (low_scale if _abbreviated(high) else "")),
+    )
 
 
 def _abbreviated(number: str) -> bool:
@@ -504,9 +504,16 @@ def _published_top(quote: str, folded_posting: str) -> float | None:
         return None
     figure = loose[0]
     tops = [figure]
-    for low, high in _ranges(folded_posting):
-        if figure in (low, high):
-            tops.append(max(low, high))
+    # Only the range the quoted words sit inside counts, so a figure that
+    # happens to match another range's endpoint elsewhere (another country's
+    # band, another currency) is never borrowed (#544 review).
+    start = folded_posting.find(fold_whitespace(quote))
+    end = start + len(fold_whitespace(quote))
+    for match in _RANGE.finditer(folded_posting):
+        if match.start() < end and match.end() > start:
+            low, high = _range_bounds(match)
+            if figure in (low, high):
+                tops.append(max(low, high))
     return max(tops)
 
 

@@ -734,3 +734,15 @@ def test_pay_in_different_currencies_is_never_compared() -> None:
     quote = "Base salary is $230,000 per year."
     opening = _pay_verdict(POSTING + " " + quote, quote, "Base salary below £225,000 per year")
     assert opening.filtered
+
+
+def test_a_figure_is_never_expanded_from_another_range_in_the_posting() -> None:
+    """Codex on #715: the US salary doesn't borrow the UK band's top."""
+    posting = (
+        POSTING + " US base salary is $190,000 per year."
+        " UK base salary is £190,000–£230,000 per year."
+    )
+    opening = _pay_verdict(
+        posting, "US base salary is $190,000 per year.", "Base salary below $225,000 per year"
+    )
+    assert opening.filtered
