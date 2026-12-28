@@ -206,7 +206,7 @@ its own consent question. File it separately.
 | Helper text becomes owner evidence | Separate table; owner confirms | An owner may confirm without reading. |
 | Injected instructions in owner data or in suggestions | Allowlist limits effect; data is framed as untrusted | The client model can still be misled within the allowlist. |
 | Data leaves through the co-pilot's client | None possible | The co-pilot's assistant sees what it is shown and may keep it. The grant text must say this. |
-| Session binding reaches the wrong session | Keyed by the tenant-bound session id | Must be proven: a session task copies context when created (#404). |
+| Session binding reaches the wrong session | Keyed by the tenant-bound session id; caller checked on every request | Shown to hold by the 2026-12-25 experiment, given that check. Identity saved when the session was created is stale (#404), so it is never used. |
 | Tool reads a workspace resolved before the check | Bind `Config` through the existing resolver, per call | Audit tools for cached `Config` or storage handles. |
 | Third parties named in the owner's data | Relationships are a separate scope | Profile quotes can name people. |
 | Operator grants themself | No tool or CLI path | An operator with root can edit the database or the audit log. This design cannot prevent that. |
