@@ -420,26 +420,48 @@ def _amounts(text: str) -> list[float]:
 
 
 def _ranges(text: str) -> list[tuple[float, float]]:
-    """Published ranges in `text`; a scale on either end applies to both."""
+    """Published ranges in `text`.
+
+    An abbreviated end borrows the other end's scale ("$190-230k"), but a
+    number already written out in full keeps its value ("$190k–$230,000").
+    """
     found = []
     for low, low_scale, high, high_scale in _RANGE.findall(text):
         found.append(
-            (_scaled(low, low_scale or high_scale), _scaled(high, high_scale or low_scale))
+            (
+                _scaled(low, low_scale or (high_scale if _abbreviated(low) else "")),
+                _scaled(high, high_scale or (low_scale if _abbreviated(high) else "")),
+            )
         )
     return found
 
 
-def _published_top(quote: str, folded_posting: str) -> float:
-    """The highest figure the posting publishes for what the judge quoted.
+def _abbreviated(number: str) -> bool:
+    """A bare number under 1,000, as in "190" of "$190-230k"."""
+    return float(number.replace(",", "")) < 1_000
 
-    A judge that quotes only the low end of a range ("$190,000") is still
-    filtering on a range: any posted range containing a quoted figure
-    counts at its top.
+
+def _published_top(quote: str, folded_posting: str) -> float | None:
+    """The highest pay figure the posting publishes for what the judge quoted.
+
+    Only an unambiguous quote is read: one or more ranges (pay zones) and
+    nothing else, or a single figure. A single figure that is the low or
+    high end of a range in the posting counts at that range's top, so a
+    judge quoting "$190,000" from "$190,000–230,000" is still filtering on
+    a range. A quote that mixes other figures ("$180,000 base plus $300,000
+    equity") returns None: which figure is the one the clause limits is not
+    something to guess, so the verdict is left to stand.
     """
-    quoted = set(_amounts(quote)) | {value for pair in _ranges(quote) for value in pair}
-    tops = [max(quoted)]
+    ranges = _ranges(quote)
+    loose = _amounts(_RANGE.sub(" ", quote))
+    if ranges and not loose:
+        return max(high for _, high in ranges)
+    if ranges or len(loose) != 1:
+        return None
+    figure = loose[0]
+    tops = [figure]
     for low, high in _ranges(folded_posting):
-        if low in quoted or high in quoted:
+        if figure in (low, high):
             tops.append(max(low, high))
     return max(tops)
 
@@ -469,7 +491,7 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
             return kept + "the quoted words contain no pay figure to filter on."
         if _FLOOR_WORDS.search(clause):
             top, minimum = _published_top(quote, folded_posting), max(floor)
-            if top >= minimum:
+            if top is not None and top >= minimum:
                 return (
                     kept + f"the posting publishes {_money(top)}, at or above "
                     f"{_money(minimum)}. A wide band leaves the level open."

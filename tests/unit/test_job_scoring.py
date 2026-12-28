@@ -685,3 +685,24 @@ def test_a_qualitative_pay_filter_needs_no_figure() -> None:
         ),
     )
     assert opening.filtered
+
+
+@pytest.mark.parametrize(
+    ("band", "quote", "floor"),
+    [
+        # Codex on #715: a full number keeps its value next to an abbreviated one.
+        ("$190k–$230,000", "$190k–$230,000", "Base salary below $250,000"),
+        # Codex on #715: equity is not base salary; a mixed quote leaves the verdict.
+        (
+            "$180,000, plus an equity grant of $300,000",
+            "$180,000, plus an equity grant of $300,000",
+            PAY_FLOOR,
+        ),
+    ],
+)
+def test_a_supported_pay_filter_is_not_overturned_by_other_figures(
+    band: str, quote: str, floor: str
+) -> None:
+    opening = _pay_verdict(_paid(band), quote, floor)
+    assert opening.filtered
+    assert quote in opening.hard_filter_failed
