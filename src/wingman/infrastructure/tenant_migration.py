@@ -63,6 +63,11 @@ def retire_url(
                 if isinstance(entry, (Table, InlineTable)) and entry.get("slug") == slug:
                     entry["capability_url_retired"] = not undo
                     break
+            else:
+                # The slug was validated above, so this cannot happen today; if
+                # it ever does, rewriting the file and reporting success would
+                # hide that nothing was retired (#643).
+                raise MigrationError("No such tenant in the registry file; nothing changed.")
             metadata = registry.stat()
             fd, temporary = tempfile.mkstemp(prefix=f".{registry.name}.", dir=registry.parent)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:

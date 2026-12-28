@@ -1694,8 +1694,8 @@ new connector works, wait one overnight cycle, then retire the old URL. Keep
 the identity-map backup until the next cycle succeeds, then delete the backup.
 
 ```bash
-sudo wingman tenant migration --identities /path/to/oauth-identities.toml
-sudo wingman tenant retire-url <slug> --identities /path/to/oauth-identities.toml
+sudo /home/wingman-shared/.local/bin/wingman tenant migration --identities /path/to/oauth-identities.toml
+sudo /home/wingman-shared/.local/bin/wingman tenant retire-url <slug> --identities /path/to/oauth-identities.toml
 wingman tenant reload
 ```
 
@@ -1715,7 +1715,7 @@ legacy `/mcp/<token>` and `/ui/<token>/…` credentials after registry reload
 look exactly like unknown tokens. OAuth bearer and browser sessions still select
 the same workspace. An absent retirement field means active.
 
-Undo with `tenant retire-url <slug> --undo --identities /path/to/oauth-identities.toml`,
+Undo with `sudo /home/wingman-shared/.local/bin/wingman tenant retire-url <slug> --undo --identities /path/to/oauth-identities.toml`,
 then reload. Undo requires only the registry (`--identities` is optional), with no binding
 or privileged-tenant guard. If the identity map is broken, restore its backup
 before SIGHUP: reload validates both files together and retains the last good

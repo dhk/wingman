@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import tomllib
 from datetime import UTC
@@ -184,6 +185,11 @@ def test_retirement_preserves_independent_admin_credential(
         # Lowercase belongs to the real handler; an unmatched route says "Not Found".
         assert retired.content == unknown.content == b"not found"
         assert retired.headers == unknown.headers
+        # A live, non-retired tenant token is not an admin credential either.
+        command(setup, "retire-url", "alice", "--undo")
+        configure_tenant_index(tenants.TenantIndex.from_registry_path(setup[0]))
+        live = client.get("/admin/synthetic-secret-token/installations")
+        assert (live.status_code, live.content) == (unknown.status_code, unknown.content)
     finally:
         configure_tenant_index(None)
 
@@ -371,3 +377,82 @@ def test_recorder_start_failure_cannot_fail_request(setup: tuple[Path, Path, Pat
 
     with patch.object(threading.Thread, "start", start):
         assert client.get("/mcp/synthetic-secret-token").status_code == 200
+
+
+def test_recorder_survives_an_unexpected_exception(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#643: an exception outside OSError/ValueError must not end the worker."""
+    import threading
+
+    from wingman.infrastructure import capability_usage
+
+    usage = capability_usage.CapabilityUsage()
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    real_last_used = capability_usage.last_used
+
+    def flaky(workspace: Path) -> str:
+        if workspace == first:
+            raise RuntimeError("synthetic unexpected failure")
+        return real_last_used(workspace)
+
+    def drained() -> bool:
+        # Bounded: a dead worker would otherwise hang the suite in drain().
+        waiter = threading.Thread(target=usage.drain, daemon=True)
+        waiter.start()
+        waiter.join(5)
+        return not waiter.is_alive()
+
+    monkeypatch.setattr(capability_usage, "last_used", flaky)
+    usage.note(first)
+    assert drained()
+    assert not (first / capability_usage.FILENAME).exists()
+    usage.note(second)
+    assert drained(), "the recorder thread died on the first failure"
+    assert (second / capability_usage.FILENAME).is_file()
+
+
+def test_registry_without_the_validated_slug_fails_rather_than_succeeds(
+    setup: tuple[Path, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#643: a slug absent from the file must not rewrite it and report success."""
+    from wingman.infrastructure import tenant_migration
+
+    registry = setup[0]
+    real_load = tenant_migration.load_registry
+
+    def renamed(path: Path) -> Any:
+        return [
+            dataclasses.replace(item, slug="ghost") if item.slug == "alice" else item
+            for item in real_load(path)
+        ]
+
+    monkeypatch.setattr(tenant_migration, "load_registry", renamed)
+    before = registry.read_bytes()
+    result = command(setup, "retire-url", "ghost", "--force")
+    assert result.exit_code == 1, result.output
+    assert "No such tenant in the registry file" in result.output
+    assert registry.read_bytes() == before
+
+
+def test_a_new_identity_lock_created_as_root_matches_the_map_owner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#643: sudo must not leave the identity-map lock root-owned."""
+    from wingman.infrastructure import oauth_bearer
+
+    identities = tmp_path / "identities.toml"
+    identities.write_text("")
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(oauth_bearer.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(oauth_bearer.os, "fchown", lambda fd, uid, gid: calls.append((uid, gid)))
+    with oauth_bearer._identity_map_lock(identities):
+        pass
+    metadata = identities.stat()
+    assert calls == [(metadata.st_uid, metadata.st_gid)]
+    # An existing lock keeps whatever owner it already has.
+    with oauth_bearer._identity_map_lock(identities):
+        pass
+    assert len(calls) == 1

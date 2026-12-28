@@ -73,7 +73,10 @@ class CapabilityUsage:
                     os.replace(temporary, workspace / FILENAME)
                     temporary = None
                 success = True
-            except (OSError, ValueError):
+            except Exception:  # noqa: BLE001, S110 — the worker must outlive any one record
+                # Any failure, not only OSError/ValueError, must leave the
+                # worker alive: an uncaught exception would end this thread
+                # for good and use recording would stop silently (#643).
                 # No token, path, or untrusted exception text enters a log.
                 pass
             finally:
