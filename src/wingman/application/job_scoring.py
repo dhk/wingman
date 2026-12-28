@@ -527,6 +527,25 @@ def _published_top(quote: str, folded_posting: str) -> float | None:
     return max(tops)
 
 
+def _widen_to_ranges(quote: str, folded_posting: str) -> str:
+    """The quote, widened to any published range it sits inside or overlaps.
+
+    A judge quoting "$190" out of "$190-230k" quoted part of a range; read on
+    its own, "$190" would look like an hourly rate. Widening first lets the
+    period, the currency and the range's top all be read from what the
+    posting actually publishes (#544 review).
+    """
+    folded = fold_whitespace(quote)
+    start = folded_posting.find(folded)
+    if start < 0:
+        return quote
+    end = start + len(folded)
+    for match in _RANGE.finditer(folded_posting):
+        if match.start() < end and match.end() > start:
+            start, end = min(start, match.start()), max(end, match.end())
+    return folded_posting[start:end]
+
+
 def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: str) -> str:
     """Why this hard-filter verdict cannot stand, or "" when it rests on the posting.
 
@@ -550,6 +569,7 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
     # Only a numeric pay limit needs a figure: "no commission-only roles" is
     # proved by words, and keeps the verbatim-quote check above (#544 review).
     if floor and _PAY_WORDS.search(clause):
+        quote = _widen_to_ranges(quote, folded_posting)
         quoted = _amounts(quote)
         if not quoted:
             if re.search(r"\d", quote):

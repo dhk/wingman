@@ -620,6 +620,7 @@ def _pay_verdict(posting: str, quote: str, clause: str = PAY_FLOOR) -> object:
         ("$190,000–230,000", "$190,000–230,000"),  # one currency symbol for both ends
         ("$190,000–230,000", "$190,000"),
         ("$190-230k", "$190-230k"),  # one scale for both ends
+        ("$190-230k", "$190"),  # Codex on #715: an abbreviated end quoted alone
     ],
 )
 def test_a_range_whose_top_reaches_the_floor_is_never_filtered(band: str, quote: str) -> None:
