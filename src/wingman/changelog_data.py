@@ -10,6 +10,38 @@ committed static file rather than a live git read.
 from __future__ import annotations
 
 CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
+    ("2026-12-28", 708, "docs: fold the independent review into the co-pilot design"),
+    (
+        "2026-12-25",
+        702,
+        "feat: connect and disconnect Wispr Flow from the signed-in setup page (slice 2b)",
+    ),
+    ("2026-12-25", 707, "docs(onboarding): hosted walkthrough and website journey framing"),
+    (
+        "2026-12-25",
+        705,
+        "feat(onboarding): first-run setup guide, funded key copy, donation protocol",
+    ),
+    (
+        "2026-12-25",
+        704,
+        "feat(onboarding): first-run protocol, earned readout, hybrid criteria seeding",
+    ),
+    ("2026-12-23", 706, "docs: add the Christmas Eve release notes"),
+    (
+        "2026-12-23",
+        703,
+        "docs: add the digest, overnight and typed-view changes to the release notes",
+    ),
+    ("2026-12-23", 688, "docs: RFC-095, co-pilot access design and security review (#678)"),
+    ("2026-12-23", 692, "feat(telemetry): a view of only what you typed (#172)"),
+    (
+        "2026-12-23",
+        690,
+        "fix(overnight): say failed for a missing workspace, explain an all-skipped run (#645)",
+    ),
+    ("2026-12-23", 689, "fix(digest): follow-ups from #632 (#646)"),
+    ("2026-12-23", 700, "chore: regenerate changelog_data.py"),
     ("2026-12-23", 699, "build(website): let Vercel build the site as plain Next.js"),
     ("2026-12-23", 698, "feat(website): release notes page rendered from docs/RELEASES.md"),
     ("2026-12-23", 691, "Take in a Wispr Flow recording, keeping the original 90 days (slice 2a)"),
@@ -977,7 +1009,7 @@ CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
 # runtime against the running build's own hatch-vcs-embedded commit hash
 # (wingman.domain.changelog.staleness_note) so the tool can say when its
 # own data is known to be behind, instead of reporting a confident zero.
-GENERATED_FROM_COMMIT = "ec297f94b194e388d89c663af8d3329030a0a611"
+GENERATED_FROM_COMMIT = "0685aa8068bed8c55db472f4b2c8d08ae97ec86e"
 
 # Commits past the most recent tag at that same sha (#202, #228 review).
 # The sha above is an IDENTITY — what the self-consistency test
@@ -987,4 +1019,4 @@ GENERATED_FROM_COMMIT = "ec297f94b194e388d89c663af8d3329030a0a611"
 # This distance survives being committed and is the same number a
 # version's '.devN' carries, so staleness_note can subtract the two and
 # say how many merges are missing. -1 means 'cannot verify'.
-GENERATED_FROM_DISTANCE = 172
+GENERATED_FROM_DISTANCE = 184
