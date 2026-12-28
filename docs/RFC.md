@@ -1931,8 +1931,9 @@ resume."), asks achieve-today / brought-you-here / time-and-who-drives as
 free text, orients in three record layers with tools popping up when
 needed, discloses host/provider access before any capture, and offers
 goal/time-framed doors: resume in whatever form they have it, LinkedIn
-even if they are unhappy with it, or a guided interview. Dissatisfied
-with direction but no target job description recommends Values first,
+even if they are unhappy with it, or a guided interview. An urge to
+change / a need to make progress, with direction but no target job
+description, recommends Values first,
 choice preserved; five minutes means start Values and pause at the time
 boundary. Full Values with readout is 12–15 minutes and is never sold as
 five.

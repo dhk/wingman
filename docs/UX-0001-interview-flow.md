@@ -115,8 +115,9 @@ prior captures exist. No option disabled, no tier locked (BP-09).
 | *Other* | Free text — always present, always last |
 
 **Recommendation context (onboarding slice 1).** React-first is the default
-only when no stronger signal exists. When the first-run opener signals
-dissatisfied, direction but no target job description, Name people is
+only when no stronger signal exists. When the first-run opener signals an
+urge to change / a need to make progress, with direction but no target
+job description, Name people is
 presented first as the recommended door — values and people-fit before
 criteria, because there is no target to score against yet — with résumé or
 LinkedIn evidence in whatever form the person has it as the other legitimate

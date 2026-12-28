@@ -386,7 +386,7 @@ def test_mcp_perspectives_start_returns_branching_guidance(workspace: Config) ->
     assert "writing to add" in result
     assert "interview_react" in result
     assert "Pick up where I left off" not in result  # nothing captured yet
-    # recommendation context: dissatisfied/no-JD -> Name people first,
+    # recommendation context: urge-to-change/no-JD -> Name people first,
     # 12-15 min with readout, five-minute start-and-pause, choice preserved
     assert "Recommendation context" in result
     assert "no target job description" in result

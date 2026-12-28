@@ -300,8 +300,9 @@ interview instead? Content routes to the corpus (`wingman corpus add`);
 the other — this is the front door, not a wizard that walks every tier.
 
 **First-run recommendation context (onboarding slice 1).** The trust ladder
-is the default only when no stronger signal exists. A first-run arrival who
-is dissatisfied, has direction but no target job description, is recommended
+is the default only when no stronger signal exists. A first-run arrival with
+an urge to change — a need to make progress — who has direction but no
+target job description, is recommended
 **Values first** — values and people-fit before criteria, because there is
 no target to score against yet — with résumé or LinkedIn evidence, in
 whatever form they have it (even a LinkedIn profile they are unhappy with),

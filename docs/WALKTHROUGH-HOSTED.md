@@ -8,7 +8,7 @@ obvious candidate for them — instead of applying to more things.
 
 > Job searching asks a lot of you, so Wingman carries the context and the
 > friction. Start with whatever you have — a résumé, LinkedIn, a role you're
-> eyeing, or just dissatisfaction with where you are. We'll suggest the next
+> eyeing, or just an urge to change where you are. We'll suggest the next
 > step, respect your time and the emotional burden, and show our evidence:
 > your words stay yours, inference is labeled and correctable, and gaps stay
 > gaps until we develop them together. Every session ends with what you've
@@ -25,7 +25,7 @@ words and send yourself.
 ```mermaid
 flowchart LR
     subgraph bring["What you bring"]
-        dissatisfaction["Dissatisfaction"]
+        urge["An urge to change"]
         resume["Résumé / LinkedIn"]
         role["A role or company"]
         people["People you admire"]
@@ -127,7 +127,7 @@ clock and stops at a natural break. You leave with the first names and
 reasons saved, a readout of what you earned, and the exact step you'll
 resume at. Nothing to redo.
 
-### "I'm unhappy where I am, but I don't have a target role"
+### "I need to make progress, but I don't have a target role"
 
 Values first — recommended, not required. About 12–15 minutes with the
 readout; it will not be sold to you as five. You name three people you'd be
