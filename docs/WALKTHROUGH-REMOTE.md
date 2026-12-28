@@ -219,9 +219,6 @@ Everything below is a sentence to Claude, not a command to remember:
 - **Record where a role stands** — "I applied to PG&E" or "Google turned me
   down" sets the stage you name, never a guessed one (`opportunity_update`);
   `opportunities_list` shows each role's current stage.
-- **Find a warm intro** — "who do I know who could introduce me to Jane /
-  at Acme?" (`woven_warm_path`) — a live, uncached call to your network
-  graph, cited as its own source.
 - **Your own values card** — "what do I actually value?" (`my_values`) —
   inferred from your Values/Mission-alignment interview answers, each axis
   backed by the specific items that informed it.

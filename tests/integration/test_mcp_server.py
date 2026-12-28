@@ -129,7 +129,6 @@ def test_all_tools_are_registered() -> None:
         "subjects",
         "feature_request",
         "changelog",
-        "woven_warm_path",
         "coach_persona",
         "carve_off_persona",
         "tenant_url",
