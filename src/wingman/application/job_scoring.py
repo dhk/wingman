@@ -35,7 +35,7 @@ from wingman.providers.embeddings import EmbeddingError, EmbeddingProvider
 _logger = get_logger("application.job_scoring")
 
 CRITERIA_FILENAME = "job-criteria.md"
-JUDGE_PROMPT_VERSION = "job-judge-v1"
+JUDGE_PROMPT_VERSION = "job-judge-v2"
 # Recall and judge budgets per company per overnight run: enough to cover a
 # normal careers-page diff, small enough that a bulk repost can't burn the
 # night's tokens. Overflow is reported, never silent (RFC-031 discipline),
@@ -300,11 +300,19 @@ JUDGE_SYSTEM_PROMPT = (
     '{"title": string (the role title as posted), '
     '"score": integer 0-100 (how well the posting matches the weighted wants), '
     '"hard_filter_failed": string (the criteria clause this posting violates, or "" if none), '
+    '"hard_filter_quote": string (copied EXACTLY from the posting: the words that violate '
+    'that clause, or "" if none), '
     f'"reasons": array of at most {_MAX_REASONS} short strings, each naming the criteria clause '
     "it applies, "
     f'"quotes": array of at most {_MAX_QUOTES} strings copied EXACTLY from the posting text '
     "that drove the score}. "
-    "If any hard filter is violated, name it and give score 0. Never invent quotes."
+    "If any hard filter is violated, name it, quote the posting words that violate it, and "
+    "give score 0. A hard filter fires only on what the posting states, never on a guess "
+    "about it. When the posting publishes a range for a numeric limit, compare the end of "
+    "the range most favourable to the person: for a pay floor, the TOP of the range. A wide "
+    "range means the level is still open, not that the offer will land low. If the posting "
+    "does not state enough to decide a hard filter, it is not violated: say so in a reason. "
+    "Never invent quotes."
 )
 
 
@@ -320,6 +328,7 @@ class _Judgment(BaseModel):
     title: str = ""
     score: int = 0
     hard_filter_failed: str = ""
+    hard_filter_quote: str = ""
     reasons: list[str] = Field(default_factory=list)
     quotes: list[str] = Field(default_factory=list)
 
@@ -357,15 +366,104 @@ def judge_posting(
     reasons = [reason.strip() for reason in judgment.reasons[:_MAX_REASONS] if reason.strip()]
     if dropped:
         reasons.append(f"({dropped} unverifiable quote(s) dropped)")
+    hard_filter = judgment.hard_filter_failed.strip()
+    quote = judgment.hard_filter_quote.strip()
+    if hard_filter:
+        overturned = _unsupported_hard_filter(hard_filter, quote, posting, criteria)
+        if overturned:
+            reasons.append(overturned)
+            hard_filter = ""
+        else:
+            hard_filter = f'{hard_filter} (posting: "{fold_whitespace(quote)}")'
     return ScoredOpening(
         url=url,
         company=company,
         title=judgment.title.strip(),
         score=max(0, min(100, judgment.score)),
-        hard_filter_failed=judgment.hard_filter_failed.strip(),
+        hard_filter_failed=hard_filter,
         reasons=reasons,
         quotes=quotes,
     )
+
+
+# A hard filter removes a posting from every surface, so it has to rest on
+# what the posting states (#544). These words mark a reading of the posting,
+# not a statement in it.
+_GUESS_WORDS = re.compile(
+    r"\b(likely|unlikely|probably|presumably|expected to|suggests?|implies|"
+    r"would (?:probably|likely)|is (?:probably|likely))\b",
+    re.IGNORECASE,
+)
+_PAY_WORDS = re.compile(r"\b(salary|base|pay|comp|compensation|wage|ote)\b", re.IGNORECASE)
+_FLOOR_WORDS = re.compile(
+    r"\b(below|under|less than|lower than|beneath|minimum|floor|at least)\b", re.IGNORECASE
+)
+_MONEY_PATTERN = r"[$£€]\s?(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?[kKmM]?\b"
+_MONEY = re.compile(r"[$£€]\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?\b")
+_RANGE = re.compile(rf"({_MONEY_PATTERN})\s*(?:-|–|—|to)\s*({_MONEY_PATTERN})", re.IGNORECASE)
+
+
+def _amounts(text: str) -> list[float]:
+    """Currency figures in `text`, in whole units ($225k and $225,000 alike)."""
+    values = []
+    for number, scale in _MONEY.findall(text):
+        value = float(number.replace(",", ""))
+        if scale.lower() == "k":
+            value *= 1_000
+        elif scale.lower() == "m":
+            value *= 1_000_000
+        values.append(value)
+    return values
+
+
+def _published_top(quoted: list[float], folded_posting: str) -> float:
+    """The highest figure the posting publishes for what the judge quoted.
+
+    A judge that quotes only the low end of a range ("$190,000") is still
+    filtering on a range: any posted range containing a quoted figure
+    counts at its top.
+    """
+    tops = [max(quoted)]
+    for low, high in _RANGE.findall(folded_posting):
+        bounds = _amounts(low) + _amounts(high)
+        if len(bounds) == 2 and any(value in quoted for value in bounds):
+            tops.append(max(bounds))
+    return max(tops)
+
+
+def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: str) -> str:
+    """Why this hard-filter verdict cannot stand, or "" when it rests on the posting.
+
+    Deterministic checks on the judge's verdict (#544): it must quote the
+    posting verbatim, must not be a guess, and a pay floor must not fire
+    when the posting publishes a figure at or above the floor (for a range,
+    its top). An overturned verdict keeps the posting visible, with this
+    reason attached, rather than removing it silently.
+    """
+    folded_posting = fold_whitespace(posting)
+    kept = f"Hard filter not applied ({clause}): "
+    if not quote or fold_whitespace(quote) not in folded_posting:
+        return kept + "the judge quoted nothing the posting states. Check it yourself."
+    guess = _GUESS_WORDS.search(clause)
+    if guess and guess.group(0).lower() not in criteria.lower():
+        return kept + "it rests on a guess about the posting, not on what it states."
+    if _PAY_WORDS.search(clause):
+        quoted = _amounts(quote)
+        if not quoted:
+            return kept + "the quoted words contain no pay figure to filter on."
+        floor = _amounts(clause)
+        if floor and _FLOOR_WORDS.search(clause):
+            top, minimum = _published_top(quoted, folded_posting), max(floor)
+            if top >= minimum:
+                return (
+                    kept + f"the posting publishes {_money(top)}, at or above "
+                    f"{_money(minimum)}. A wide band leaves the level open."
+                )
+    return ""
+
+
+def _money(value: float) -> str:
+    return f"${value:,.0f}"
 
 
 def rank_candidates(

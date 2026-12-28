@@ -101,9 +101,20 @@ def test_judge_verifies_quotes_and_clamps_score() -> None:
 
 def test_judge_hard_filter_and_bad_json() -> None:
     filtered = judge_posting(
-        POSTING, CRITERIA, RecordedProvider(_judgment(hard_filter_failed="No crypto", score=0))
+        POSTING,
+        CRITERIA,
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed="Remote or SF only",
+                hard_filter_quote="Fully remote within\nthe US",
+                score=0,
+            )
+        ),
     )
-    assert filtered.filtered and filtered.hard_filter_failed == "No crypto"
+    assert filtered.filtered
+    assert (
+        filtered.hard_filter_failed == 'Remote or SF only (posting: "Fully remote within the US")'
+    )
     with pytest.raises(IngestError, match="not valid judgment JSON"):
         judge_posting(POSTING, CRITERIA, RecordedProvider("the vibes are good"))
 
@@ -582,3 +593,74 @@ def test_full_board_does_not_fetch_paused_snapshot_links(workspace: Config) -> N
 
         score_full_board("Acme", workspace, storage, RecordedProvider(_judgment()), fetcher=fetch)
         assert calls == []
+
+
+PAY_CRITERIA = "## Hard filters\n- Base salary below $225,000\n\n## Wants\n- Staff level\n"
+PAY_FLOOR = "Base salary below $225,000"
+
+
+def _paid(band: str) -> str:
+    return POSTING + f"\n\nThe base salary range for this role is {band} per year."
+
+
+def _pay_verdict(posting: str, quote: str, clause: str = PAY_FLOOR) -> object:
+    return judge_posting(
+        posting,
+        PAY_CRITERIA,
+        RecordedProvider(_judgment(hard_filter_failed=clause, hard_filter_quote=quote, score=0)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("band", "quote"),
+    [
+        ("$142,600 - $257,600", "$142,600 - $257,600"),  # #544's Block posting
+        ("$190,000 – $230,000", "$190,000"),  # the judge quoted only the low end
+        ("$200k to $240k", "$200k to $240k"),
+    ],
+)
+def test_a_range_whose_top_reaches_the_floor_is_never_filtered(band: str, quote: str) -> None:
+    opening = _pay_verdict(_paid(band), quote)
+    assert not opening.filtered
+    assert any("Hard filter not applied" in reason for reason in opening.reasons)
+    assert any("A wide band leaves the level open" in reason for reason in opening.reasons)
+
+
+def test_a_range_wholly_below_the_floor_is_filtered_citing_its_figure() -> None:
+    opening = _pay_verdict(_paid("$150,000 - $180,000"), "$150,000 - $180,000")
+    assert opening.filtered
+    assert "$150,000 - $180,000" in opening.hard_filter_failed
+    assert "$150,000 - $180,000" in _paid("$150,000 - $180,000")  # verbatim in the posting
+
+
+@pytest.mark.parametrize(
+    ("clause", "quote", "why"),
+    [
+        ("Base salary likely below threshold", "$190,000 - $230,000", "guess"),
+        (PAY_FLOOR, "", "quoted nothing"),
+        (PAY_FLOOR, "$999,999 - $1,000,000", "quoted nothing"),  # not in the posting
+        (PAY_FLOOR, "Fully remote within the US", "no pay figure"),
+    ],
+)
+def test_an_unsupported_hard_filter_keeps_the_posting_visible(
+    clause: str, quote: str, why: str
+) -> None:
+    opening = _pay_verdict(_paid("$190,000 - $230,000"), quote, clause)
+    assert not opening.filtered
+    assert any(why in reason for reason in opening.reasons)
+
+
+def test_a_guess_word_the_criteria_themselves_use_is_not_a_guess() -> None:
+    criteria = "## Hard filters\n- Roles likely to need weekly travel\n"
+    opening = judge_posting(
+        POSTING + " Expect weekly travel to customer sites.",
+        criteria,
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed="Roles likely to need weekly travel",
+                hard_filter_quote="Expect weekly travel to customer sites.",
+                score=0,
+            )
+        ),
+    )
+    assert opening.filtered

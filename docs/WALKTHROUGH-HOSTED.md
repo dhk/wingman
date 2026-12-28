@@ -182,6 +182,12 @@ you won't touch) and tie-breaker fresh:
 
 > let's set up my job criteria
 
+A hard filter only removes a posting on what the posting itself states, and
+quotes those words. Against a published pay range, a compensation floor is
+checked against the top of the range: a wide band usually means the level is
+still open. A filter the posting doesn't clearly settle leaves the opening
+visible, with a note, rather than hiding it.
+
 *Your host may instead send you a form with the same questions, if you'd
 rather answer them in one sitting than in a conversation.*
 
