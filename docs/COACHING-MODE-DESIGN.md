@@ -144,8 +144,8 @@ People watchlist — everyone tracked, warm-path scoring, all of it — stays
 visible for finding candidates. "Who among everyone I know might be
 valuable for Mike" is exactly the "all my material is available to them"
 principle, applied to people instead of writing. Nothing new needed for
-*visibility*; `search`/`people_similar`/`woven_warm_path` already span the
-whole workspace today.
+*visibility*; `search`/`people_similar` already span the whole workspace
+today, and Woven, registered as a peer server, covers warm paths (RFC-097).
 
 What's new is the *action*: designating a specific person as relevant to a
 specific persona is an explicit coach decision, not a suggestion engine —

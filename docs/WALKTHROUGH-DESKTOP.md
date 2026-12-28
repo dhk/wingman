@@ -216,8 +216,9 @@ Everything below is a sentence to Claude, not a command to remember:
   down" sets the stage you name, never a guessed one (`opportunity_update`);
   `opportunities_list` shows each role's current stage.
 - **Find a warm intro** — "who do I know who could introduce me to Jane /
-  at Acme?" (`woven_warm_path`) — a live, uncached call to your network
-  graph, cited as its own source.
+  at Acme?" is Woven's question, not Wingman's. Register Woven as its own
+  MCP server next to Wingman (see [INSTALL.md](INSTALL.md)) and the session
+  calls both; cite Woven's answer as Woven's (RFC-097).
 - **Your own values card** — "what do I actually value?" (`my_values`) —
   inferred from your Values/Mission-alignment interview answers, each axis
   backed by the specific items that informed it. The same captures also

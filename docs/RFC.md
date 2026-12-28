@@ -652,6 +652,11 @@ The trust shape is deliberately different from RFC-041's self-restart action: th
 **Revisit if.** A third shape-B user's checkout deviates from the `~/src/wingman` convention (the tool reports them as skipped rather than silently mis-locating their repo — worth a config file, `installations.toml`-style, once more than one person needs a non-default path); the live `sudo -u`/`XDG_RUNTIME_DIR` mechanics turn out not to work as documented on lobster (the one part of this design not exercised against a real multi-user systemd box — fix the wrapper in `_sudo_as`, the tests already pin the exact command shape so a fix is a small, verifiable diff); or upgrade failures want richer alerting than `journalctl` (a digest-surfaced admin notice, say) once silent per-run logs prove insufficient in practice.
 ## RFC-043: Warm-path lookups via Woven — on-demand, no persistence, no identity mapping
 
+**Transport decision superseded by RFC-097** — the HTTP bridge below never
+worked (Woven serves stdio only) and is retired. The trust-boundary
+reasoning (no persistence, Woven's identity resolution, nothing in the
+unattended digest) still stands.
+
 **Decision.** Wingman tracks people and companies for a job search but has no visibility into who in the user's actual network could make an introduction. Woven (a separate project, `dhk/woven`) already builds a warm-intro-path graph from pooled LinkedIn exports and exposes it as its own MCP server — pooled, multi-owner data that stays Woven's, not wingman's, to hold. `#81` asked for the bridge and flagged three open questions; this RFC resolves all three in the direction of least new surface. **Wingman becomes a live MCP *client* of Woven, on demand only** — `infrastructure/woven_client.py` opens a `streamablehttp_client` session (the same transport wingman's own `--http` server already speaks, RFC-017), calls one named tool, and closes the session; nothing is cached, nothing is written to the wingman workspace, and no periodic sync exists. Every lookup is triggered by an explicit command (`wingman people warm-path "<name>"` / `company warm-path "<name>"`, MCP twin `woven_warm_path`), so RFC-009's "the invocation is the consent" posture extends unmodified to a second local server instead of needing a new consent primitive. **Identity resolution is entirely Woven's.** Woven has no persistent node IDs — only `normalizeId(name)` and its own fuzzy `search_people`/`company_overview` matching (aliases, nicknames, typo tolerance) — so wingman does not attempt a second, worse name-matching pass on top: a tracked `Person.name` / company string goes to Woven verbatim, and whatever ambiguity or near-namesake confusion Woven's own result surfaces is shown to the user exactly as returned, never resolved silently on wingman's behalf (invariant #8, no invented familiarity). **Not wired into the overnight digest.** Overnight is unattended (RFC-018); adding a second live cross-process dependency to an unattended run is a new failure mode this RFC declines to take on until there's a concrete pull for it — on-demand-only sidesteps that question entirely rather than guessing an answer. Configuration is one environment variable, `WINGMAN_WOVEN_URL` — absent means the feature is inert with a clear message, never a crash; there is no assumed local path or port, because none has been verified against how Woven is actually deployed on the user's machine.
 
 **Alternatives.** A periodic sync that imports Woven's graph (or a relevant slice of it) into wingman's own storage (rejected: pooled multi-owner network data is a different trust boundary than wingman's own workspace, and persisting a copy raises data-retention and staleness questions nothing here has reviewed — RFC-020 punted on interaction-history import for exactly this reason, and the same caution applies to a full relationship graph a fortiori); wingman-side identity mapping — maintaining its own `Person` ↔ Woven-node correspondence table (rejected: Woven's fuzzy matcher already exists and is tuned for this graph; a second, wingman-side matcher would only be a worse copy, and a stored mapping is one more place identity could silently go stale); folding warm-path results into `people_brief`/`company_dossier` automatically (deferred, not rejected — `people_brief`'s evidence-gate pipeline validates every claim against a stored, quoted source; Woven's answer is neither, and bolting it on as an unvalidated extra paragraph would blur a boundary the brief exists to keep sharp. A separate command keeps the provenance obvious: "this came from Woven, live, right now"); a stdio-subprocess bridge instead of HTTP (rejected for now: correct in principle, but it would require wingman to know how to launch Woven's process, which is exactly the undocumented deployment detail this RFC declines to guess at — HTTP just needs a URL the user supplies once they know where Woven is running).
@@ -1979,3 +1984,52 @@ decision only: no asked-once state, payoff counting, pre-claim work, or
 claim-at-readout is implemented or promised by this entry. Those are
 later slices and must not be described as supported until built and
 tested.
+
+## RFC-097: Woven is reached through the agent, not a server-to-server bridge (supersedes RFC-043's transport) — Durable decision
+
+**Decision (2026-12-27, #467).** Wingman no longer calls Woven. The
+`woven_warm_path` MCP tool, the `people warm-path` and `company warm-path`
+CLI commands, `application/warm_intro.py`, `infrastructure/woven_client.py`
+and the `WINGMAN_WOVEN_URL` setting are removed. A session that wants warm
+introduction paths registers Woven as a peer MCP server
+(`claude mcp add woven -- node /path/to/woven/mcp/dist/src/server.js`) and
+calls both servers; the agent is the integration point. RFC-043's
+trust-boundary decisions are unchanged: nothing from Woven is persisted in a
+Wingman workspace, Woven's own fuzzy matching is the only identity
+resolution, and Woven stays out of the unattended overnight run. RFC-077's
+clutter declaration (`WINGMAN_WOVEN_CLUTTERS`) stays: it is a provenance
+rule for Woven answers a session brings into Wingman, not a connection
+setting.
+
+**The conflict this resolves.** RFC-043 (landed 2026-08-12) made Wingman a
+streamable-HTTP MCP client of Woven. Woven's own integration doc
+(`dhk/woven` `docs/wingman-integration.md`, 2026-08-23) chose the opposite:
+no server-to-server chaining, register both servers, let the agent call
+them. Nobody went back to RFC-043, so its bridge kept shipping. It could
+never have worked: Woven's server has only a stdio transport
+(`mcp/src/server.ts`), and `dhk/woven` #90 (add HTTP) was closed as not
+planned. RFC-043 said as much about its own premise: no endpoint had been
+verified against how Woven is deployed. A `WINGMAN_WOVEN_URL is not set`
+message read like a configuration gap and was an unimplementable contract.
+
+**Alternatives.** *Keep the bridge, add HTTP to Woven* (rejected: #90 closed
+as not planned, and it adds auth and transport surface to Woven for a
+caller that has an agent anyway). *Replace HTTP with stdio from Wingman*
+(`stdio_client` plus a `WINGMAN_WOVEN_CMD`; deferred, not built: the only
+agentless callers are the CLI and the overnight digest, and RFC-043 already
+kept Woven out of the digest. Nothing wants it today). *Deprecate the tool
+but leave it registered* (rejected: a tool that always answers "not
+configured" teaches the model a capability that does not exist).
+*A shared library or database* (rejected in #467: Wingman is Python over
+SQLite and Woven TypeScript over a JSON snapshot, so "shared" would mean
+porting and maintaining two implementations of warmth and fuzzy matching;
+RFC-043 separately rejected importing the pooled graph on trust-boundary
+grounds).
+
+**Rationale.** One integration point that works beats two that disagree.
+The peer-server shape needs no code in either repository, adds no auth or
+transport surface, and is the one Woven's own documentation describes.
+
+**Revisit if.** An agentless caller (the CLI or the digest) acquires a real
+need for warm paths, in which case stdio from Wingman is the starting
+point; or Woven gains a network transport for its own reasons.

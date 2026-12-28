@@ -99,6 +99,18 @@ instead of global (e.g. pointing this checkout at a specific remote
 instance via `WINGMAN_MCP_URL`), first remove the global entry
 (`claude mcp remove wingman`) so only one connection exists at a time.
 
+**Warm introductions come from Woven, registered next to Wingman.** Wingman
+does not call Woven itself (RFC-097). If you use Woven, register it as its
+own server and the session calls both:
+
+```bash
+claude mcp add woven -- node /absolute/path/to/woven/mcp/dist/src/server.js
+```
+
+Woven's [install guide](https://github.com/dhk/woven/blob/main/docs/mcp-install.md)
+covers building it and pointing it at your graph. Woven runs over stdio, so
+this works in Claude Code and Claude Desktop, not in a claude.ai connector.
+
 **Claude Desktop:** edit `~/Library/Application Support/Claude/claude_desktop_config.json`
 (use the absolute path from `which wingman-mcp` — the app does not inherit
 your shell PATH):

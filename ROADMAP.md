@@ -118,7 +118,8 @@ Deliver:
 - deduplication;
 - relationship timeline;
 - transparent relationship-strength score;
-- introduction paths;
+- introduction paths, delegated to Woven as a peer MCP server rather than
+  built here (RFC-097, #467);
 - follow-up queue.
 
 ## Phase 5 — Daily Operator

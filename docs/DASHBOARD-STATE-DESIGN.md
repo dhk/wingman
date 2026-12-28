@@ -153,9 +153,9 @@ same-shaped rows from every producer. One rule, several producers, no coupling.
 
 ```jsonc
 "capabilities": [
-  { "name": "woven_warm_path", "available": false,
-    "reason": "WINGMAN_WOVEN_URL is not set — the Woven integration is inert",
-    "unlocks": "reachable people, company coverage, warm introduction paths" },
+  { "name": "transcript_sources", "available": false,
+    "reason": "no transcript source is configured on this server",
+    "unlocks": "meeting transcripts fetched by the client for ingest" },
   { "name": "embeddings", "available": true, "provider": "voyage/voyage-4" }
 ]
 ```

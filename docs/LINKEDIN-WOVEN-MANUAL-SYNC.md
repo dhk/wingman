@@ -2,10 +2,10 @@
 
 A session coordinates two separate systems: one authenticated tenant on
 Wingman's shared server, and the operator's authorized Woven graph on their
-Mac. Wingman can call Woven read-only via `woven_warm_path` (RFC-043);
-that lookup does not import or synchronize either database. This is the procedure for #479;
-[#467](https://github.com/dhk/wingman/issues/467) remains open and does not
-replace it with a working bridge.
+Mac. Wingman does not call Woven: the session is the integration point and
+calls both servers (RFC-097, which retired the RFC-043 HTTP bridge in
+[#467](https://github.com/dhk/wingman/issues/467)). Neither system imports or
+synchronizes the other's database. This is the procedure for #479.
 
 ## Availability and stop conditions
 
@@ -66,11 +66,9 @@ Do not guess a `--dry-run` flag or a Woven script filename.
    Call `get_graph_stats` and verify the graph and contributor coverage before
    any refresh. Follow that guide's logging controls for private queries.
 
-Wingman's optional read-only lookup uses `WINGMAN_WOVEN_URL` pointing at a
-reachable, authorized Woven streamable-HTTP MCP endpoint. A peer stdio entry
-alone does not configure that endpoint. Set it in the environment of the
-Wingman process that should make the lookup, then reload that process using
-its deployment procedure. Do not restart unrelated tenants or services.
+This peer entry is the whole integration. There is no Wingman-side Woven
+setting: the old `WINGMAN_WOVEN_URL` lookup was retired (RFC-097), because
+Woven has never served HTTP.
 
 ## Write sequence, once both prerequisites ship
 

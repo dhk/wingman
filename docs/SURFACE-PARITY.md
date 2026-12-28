@@ -65,7 +65,6 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `company similar` | `company_similar` |  |
 | cli | `company sources` | `company_source` |  |
 | cli | `company unpause-source` | `company_source` |  |
-| cli | `company warm-path` | `woven_warm_path` |  |
 | cli | `corpus add` | `corpus_add` | Client-dependent byte upload; native hosted attachment forwarding unverified. |
 | cli | `corpus list` | `corpus_list` |  |
 | cli | `criteria review` | `job_criteria` |  |
@@ -139,7 +138,6 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `people pov` | `people_pov` |  |
 | cli | `people rename` | `people_manage` |  |
 | cli | `people similar` | `people_similar` |  |
-| cli | `people warm-path` | `woven_warm_path` |  |
 | cli | `perspectives` | `perspectives_start` |  |
 | cli | `pov` | `my_pov` |  |
 | cli | `profile amend` | `profile_manage` |  |
@@ -304,7 +302,6 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `watchlist` | `watchlist add`, `watchlist list`, `watchlist remove`, `watchlist run`, `watchlist show` |  |
 | mcp | `wingman_demo` | `demo` |  |
 | mcp | `wingman_flow` |  | Deliberately MCP conversational next-step guidance; terminal perspectives has its own wizard. |
-| mcp | `woven_warm_path` | `company warm-path`, `people warm-path` |  |
 
 ## Action-level exceptions
 
