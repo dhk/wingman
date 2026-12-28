@@ -166,13 +166,13 @@ Retire an existing capability token only after all of these are true:
    their existing slug with one `tenant oauth-bind` (both trusted issuers).
 2. Have the person confirm the new connector reaches their existing workspace
    and a real tool call succeeds. A yes/no binding alone does not prove this.
-3. Wait one overnight cycle. Run `wingman tenant migration --identities <map>`
+3. Wait one overnight cycle. Run `sudo /home/wingman-shared/.local/bin/wingman tenant migration --identities <map>`
    to inspect binding coverage and coarse last-use dates, without secrets.
-4. Run `wingman tenant retire-url <slug> --identities <map>`, then
+4. Run `sudo /home/wingman-shared/.local/bin/wingman tenant retire-url <slug> --identities <map>`, then
    `wingman tenant reload` (SIGHUP). The old MCP/UI URL now gets exactly the
    unknown-token response; OAuth remains enabled. No token is rotated/deleted.
 5. Keep the identity-map backup through the next successful cycle, then delete
-   it. Roll back with `tenant retire-url <slug> --undo --identities <map>` and
+   it. Roll back with `sudo /home/wingman-shared/.local/bin/wingman tenant retire-url <slug> --undo --identities <map>` and
    reload: the original capability URL works again.
 
 These commands use the same service env files/options as `oauth-bind`.

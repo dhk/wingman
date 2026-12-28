@@ -195,8 +195,20 @@ def _identity_map_lock(path: Path) -> Iterator[None]:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = path.with_name(f".{path.name}.lock")
-        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+            created = True
+        except FileExistsError:
+            fd = os.open(lock_path, os.O_RDWR)
+            created = False
         os.fchmod(fd, 0o600)
+        if created and os.geteuid() == 0:
+            # A root operator command (e.g. sudo tenant retire-url) creating
+            # the lock must not leave it root-owned: the service account's
+            # later identity-map writes take this same lock (#643).
+            reference = path if path.exists() else path.parent
+            metadata = reference.stat()
+            os.fchown(fd, metadata.st_uid, metadata.st_gid)
         fcntl.flock(fd, fcntl.LOCK_EX)
     except OSError as exc:
         if fd is not None:
