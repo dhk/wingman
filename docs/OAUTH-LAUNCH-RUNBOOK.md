@@ -341,8 +341,17 @@ refuses links, bad slugs and anything already registered differently. Then, in
 chat: `tenant_admin` `list`, `reserve` (confirm), `approve` with the person's
 reference (preview, then confirm), and ask them to reconnect.
 
-Roll back by deleting `/etc/sudoers.d/wingman-register-tenant`; the helper is
-then unreachable and `approve` falls back to printing the command. The helper
+Roll back by removing all three, the sudoers rule first, as the installer's
+own header says:
+
+```bash
+sudo rm /etc/sudoers.d/wingman-register-tenant
+sudo rm /usr/local/libexec/wingman/register-tenant /etc/wingman/register-helper.conf
+```
+
+`approve` then falls back to printing the command. Deleting only the sudoers
+rule is not enough: the service still finds the helper and its config, so
+`approve` calls it and sudo refuses, instead of printing the command. The helper
 cannot grant `super_user`, `privileged` or `funded`; those stay hand edits of
 the registry, followed by `wg reload`.
 
