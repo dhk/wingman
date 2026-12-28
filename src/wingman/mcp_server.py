@@ -3554,7 +3554,9 @@ def ingest_resume_file(content_base64: str, filename: str) -> str:
             report = ingest_resume(
                 path, config, storage, get_provider(CapabilityClass.EXTRACT_FAST, config)
             )
-            if report.source_reused:
+            if report.source_reused and _original_still_stored(
+                storage, report.source_record_id, config
+            ):
                 discard_upload(path)
     except IngestError as exc:
         # The file's content was rejected before anything was persisted;
@@ -3569,6 +3571,22 @@ def ingest_resume_file(content_base64: str, filename: str) -> str:
         f"Updated: {report.updated}  Retired: {report.retired}  Rejected: {len(report.rejected)}\n"
         + "\n".join(f"rejected {item.name!r}: {item.reason}" for item in report.rejected)
     )
+
+
+def _original_still_stored(storage: Storage, record_id: str, config: Config) -> bool:
+    """True when the reused source record's own file is still on disk (#644).
+
+    Reuse is keyed on the hash of the extracted text, so a duplicate upload is
+    only safe to discard while the original it defers to still exists. If that
+    file has gone, the new upload is the only copy left behind the evidence,
+    so it is kept rather than leaving the record pointing at nothing.
+    """
+    record = storage.get_source_record(record_id)
+    if record is None:
+        return False
+    locator = Path(record.source_locator)
+    original = locator if locator.is_absolute() else config.data_dir / locator
+    return original.is_file()
 
 
 def _file_import_failure(stored: bool) -> str:

@@ -183,3 +183,19 @@ def test_hash_rejection_never_archives_original(workspace, monkeypatch):
                 RAW, "call.txt", transcript, "Robin Example", "0" * 64, workspace, storage
             )
         assert archived == []
+
+
+def test_resume_duplicate_upload_is_kept_when_original_is_gone(workspace):
+    """#644: a duplicate is discarded only while the original it defers to exists."""
+    fixtures = Path(__file__).resolve().parents[2] / "fixtures/profile_extraction/case_001_basic"
+    workspace.models_config_path.write_text(
+        f'[models.extract_fast]\nprovider = "recorded"\npath = "{fixtures / "response.json"}"\n'
+    )
+    data = payload((fixtures / "resume.md").read_bytes())
+    assert "Accepted: 4" in mcp.ingest_resume_file(data, "resume.md")
+    originals = set(workspace.inbox_dir.iterdir())
+    assert len(originals) == 1
+    for original in originals:
+        original.unlink()
+    assert "Duplicates skipped: 4" in mcp.ingest_resume_file(data, "resume.md")
+    assert len(list(workspace.inbox_dir.iterdir())) == 1

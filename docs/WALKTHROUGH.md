@@ -209,7 +209,10 @@ anything, leaves the machine. The rationale ledger behind all of it is
 
 Hosted file-payload imports discard an extra inbox upload when its corpus
 content or resume source is already stored; existing evidence keeps its
-original source. LinkedIn import INFO logs contain counts, without upload
+original source. For a resume, "already stored" means the same *extracted
+text*, not the same bytes, so a re-exported PDF whose bytes differ but whose
+text is unchanged is discarded too. A duplicate resume upload is kept instead
+when the original file it would defer to is no longer on disk. LinkedIn import INFO logs contain counts, without upload
 paths or client filenames.
 
 Transcript previews show **Exact note to file [endorsed]**, the precise note
