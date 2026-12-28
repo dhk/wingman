@@ -1327,6 +1327,10 @@ instead, and the gap is stated rather than papered over.
 
 ## RFC-077: A clutter — wingman declares whose pooled Woven graph it may reason about (extends RFC-043)
 
+**Retired by RFC-097 (amended 2026-12-28)**: the setting and its readers
+never had a caller and are removed. The tri-state attribution rule below is
+kept as the starting point if Woven answers are ever recorded as evidence.
+
 **Decision.** A new non-secret host setting, `WINGMAN_WOVEN_CLUTTERS`, joins `host_config.HOST_SETTINGS`: a comma-separated list of the named clutters this box may reason about, read by `host_config.woven_clutters()` (order preserved, blanks dropped, duplicates removed, empty tuple when unset). A **clutter** — the collective noun for spiders, Woven being a web — is a working group whose members pooled their LinkedIn exports into one Woven graph. `host_config.woven_attribution()` returns the single declared name, or `None` when wingman cannot name the source on its own — deliberately the same answer for "none declared" and "several declared", because both mean the caller has to say. The rule the setting exists to make possible: with **no** clutters declared, warm-path material is unattributed and nothing may record it as evidence; with **exactly one**, attribution is unambiguous and automatic (today's state, nothing changes); with **two or more**, an answer must name its clutter. This is **not** connection configuration — RFC-043's server-to-server bridge is retired and the agent is the integration point — it is a provenance and consent declaration. `wingman.env`'s parser is shlex-strict, so `personal,sanderson` and `"personal, sanderson"` both work and a stray unquoted space gets the usual `file:line` error.
 
 **Alternatives.** On the name: `cluster`, the other collective noun offered for spiders (rejected — it collides with compute clusters, database clusters and every other infrastructure sense of the word, so `WINGMAN_WOVEN_CLUSTERS` in a host settings file reads as ops configuration rather than a consent boundary); the literal `networks` or `groups` (rejected as the first draft of this RFC had it — both are so generic that a reader has to be told what they mean anyway, where `clutter` is odd enough to be looked up once and remembered, and it ties the vocabulary to Woven's own web metaphor). On the mechanism: storing clutters in the workspace database (rejected — which pooled graphs a box may see is a property of the box and the people who consented to pool into them, not of any one workspace's career data; it belongs beside `WINGMAN_REPO`, and a multi-tenant process (RFC-048) should not let one tenant's row decide another's provenance). A structured file — clutter name plus member list plus consent date (rejected for now as gold-plating: nothing today consumes membership, and `HOST_SETTINGS`' own comment asks for one name at a time; the moment a caller genuinely needs to know *who* is in a clutter, the setting becomes a pointer to that file and this decision is unaffected). Deriving the name from Woven itself (rejected — Woven has no notion of clutters at all: one running instance serves exactly one `WOVEN_GRAPH_PATH`, its nodes carry no group label, and `fileOwners` names contributors, not a consent boundary. Asking Woven would mean inventing the answer in the place least able to know it). Defaulting to the first clutter when several are configured (rejected — that is precisely the silent cross-clutter merge the setting is built to prevent).
@@ -1996,10 +2000,18 @@ introduction paths registers Woven as a peer MCP server
 calls both servers; the agent is the integration point. RFC-043's
 trust-boundary decisions are unchanged: nothing from Woven is persisted in a
 Wingman workspace, Woven's own fuzzy matching is the only identity
-resolution, and Woven stays out of the unattended overnight run. RFC-077's
-clutter declaration (`WINGMAN_WOVEN_CLUTTERS`) stays: it is a provenance
-rule for Woven answers a session brings into Wingman, not a connection
-setting.
+resolution, and Woven stays out of the unattended overnight run.
+
+**Amended 2026-12-28: RFC-077's clutter declaration is retired too.** As
+first written, this RFC kept `WINGMAN_WOVEN_CLUTTERS` as a provenance rule
+for Woven answers a session brings into Wingman. Nothing enforced it:
+`host_config.woven_clutters()` and `woven_attribution()` had no caller
+before or after the bridge was removed, so the setting looked configured
+and did nothing, the same trap this RFC removed. The setting, both readers
+and their tests are deleted. A box that still has the line in
+`wingman.env` is unaffected, because unrecognized names are ignored. If
+Woven answers are ever recorded as evidence, attribution should be designed
+with the code that records them, starting from RFC-077's tri-state rule.
 
 **The conflict this resolves.** RFC-043 (landed 2026-08-12) made Wingman a
 streamable-HTTP MCP client of Woven. Woven's own integration doc
