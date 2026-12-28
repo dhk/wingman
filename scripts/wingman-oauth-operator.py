@@ -26,9 +26,15 @@ def safe(text: str, subjects: tuple[str, ...] = ()) -> str:
 
 
 def execute(argv: list[str], subjects: tuple[str, ...] = (), *, show: bool = True) -> str:
+    """Run one underlying command; show=False captures stdout for parsing.
+
+    Its stderr is still shown (redacted) when it fails, so a failed lookup
+    reports its own reason rather than only the generic error (#642).
+    """
     result = subprocess.run(argv, capture_output=True, text=True, check=False)
     if show:
         print(safe(result.stdout, subjects), end="")
+    if show or result.returncode:
         print(safe(result.stderr, subjects), end="", file=sys.stderr)
     if result.returncode:
         raise OperatorError("Underlying tenant command failed. No later operation was attempted.")
@@ -62,6 +68,18 @@ def funding_notice(registry: Path, slug: str) -> str:
     return f"Funding: {slug} is not funded."
 
 
+def identity_map_path(argv: list[str]) -> Path:
+    """Accept both '--oauth-identities PATH' and '--oauth-identities=PATH' (#642)."""
+    for index, item in enumerate(argv):
+        if item == "--oauth-identities" and index + 1 < len(argv):
+            return Path(argv[index + 1])
+        if item.startswith("--oauth-identities="):
+            value = item.partition("=")[2]
+            if value:
+                return Path(value)
+    raise OperatorError("Shared OAuth identity-map setting is missing; nothing changed.")
+
+
 def settings() -> tuple[str, Path, Path, Path, Path]:
     user = os.environ.get("WINGMAN_SHARED_USER", "wingman-shared")
     home_result = subprocess.run(
@@ -90,10 +108,7 @@ def settings() -> tuple[str, Path, Path, Path, Path]:
                 if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}
                 else value
             )
-    argv = shlex.split(values.get("WINGMAN_OAUTH_ARGS", ""))
-    if "--oauth-identities" not in argv:
-        raise OperatorError("Shared OAuth identity-map setting is missing; nothing changed.")
-    identities = Path(argv[argv.index("--oauth-identities") + 1])
+    identities = identity_map_path(shlex.split(values.get("WINGMAN_OAUTH_ARGS", "")))
     registry = Path(os.environ.get("WINGMAN_TENANT_REGISTRY", str(etc / "tenants.toml")))
     return user, home, identities, registry, config
 
@@ -118,6 +133,12 @@ def main() -> int:
         parser.error("invite needs <email> <slug> or --csv <file>")
     if args.funded and args.command != "invite":
         parser.error("--funded applies only to invite")
+    if args.csv and args.command != "invite":
+        parser.error("--csv applies only to invite")
+    # A slug, reference or address never starts with '-'; one that does is an
+    # option smuggled past '--' (e.g. 'revoke -- --registry=/x'), not a value.
+    if any(item.startswith("-") for item in args.arguments):
+        parser.error(f"{args.command}: arguments may not start with '-'")
     expected = {"invites": 0, "pending": 0, "revoke": 1, "approve": 2, "bind": 2}
     if args.command in expected and len(args.arguments) != expected[args.command]:
         parser.error(f"{args.command}: expected {expected[args.command]} arguments")
@@ -201,6 +222,10 @@ def main() -> int:
             if answer.lower() != "y":
                 print("Cancelled; no admission changes made.")
                 return 0
+            # The operator may have waited past sudo's timeout at the prompt;
+            # authenticate again, visibly, before the admission call (#642).
+            if subprocess.run(["sudo", "-v"], check=False).returncode:
+                raise OperatorError("sudo authentication failed; no admission changes made.")
             if args.command == "bind":
                 execute([*shared, "tenant", "oauth-bind", slug, *identity, *binding], (subject,))
             else:
@@ -220,11 +245,12 @@ def main() -> int:
                     (subject,),
                 )
     except OperatorError as exc:
-        print(str(exc))
+        print(str(exc), file=sys.stderr)
         return 1
     except (OSError, ValueError, KeyError, IndexError) as exc:
         print(
-            f"Operator wrapper could not complete ({type(exc).__name__}); check host configuration and permissions. No later operation was attempted."
+            f"Operator wrapper could not complete ({type(exc).__name__}); check host configuration and permissions. No later operation was attempted.",
+            file=sys.stderr,
         )
         return 1
     return 0
