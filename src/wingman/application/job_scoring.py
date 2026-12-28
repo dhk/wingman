@@ -538,19 +538,23 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
         quote_period = _pay_period(quote, figures + _amounts(_RANGE.sub(" ", quote)))
         # Pay in different (or unknown) periods is never compared: an hourly
         # floor against an annual salary would clear the filter wrongly.
-        comparable = clause_period is not None and clause_period == quote_period
+        # Nor is pay in different currencies: there is no conversion here.
+        currencies = set(re.findall(r"[$£€]", clause)) | set(re.findall(r"[$£€]", quote))
+        comparable = (
+            clause_period is not None and clause_period == quote_period and len(currencies) == 1
+        )
         if comparable and _FLOOR_WORDS.search(clause):
             top, minimum = _published_top(quote, folded_posting), max(floor)
             if top is not None and top >= minimum:
                 return (
-                    kept + f"the posting publishes {_money(top)}, at or above "
-                    f"{_money(minimum)}. A wide band leaves the level open."
+                    kept + f"the posting publishes {_money(top, *currencies)}, at or above "
+                    f"{_money(minimum, *currencies)}. A wide band leaves the level open."
                 )
     return ""
 
 
-def _money(value: float) -> str:
-    return f"${value:,.0f}"
+def _money(value: float, symbol: str = "$") -> str:
+    return f"{symbol}{value:,.0f}"
 
 
 def rank_candidates(

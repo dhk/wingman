@@ -727,3 +727,10 @@ def test_an_overturned_filter_ranks_on_the_wants_score() -> None:
     )
     assert not opening.filtered
     assert opening.score == 81
+
+
+def test_pay_in_different_currencies_is_never_compared() -> None:
+    """Codex on #715: a pound floor is not met by a dollar figure."""
+    quote = "Base salary is $230,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote, "Base salary below £225,000 per year")
+    assert opening.filtered
