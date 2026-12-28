@@ -15,8 +15,6 @@ from wingman.infrastructure.host_config import (
     migrate_legacy_host_file,
     read_host_settings,
     wingman_env_path,
-    woven_attribution,
-    woven_clutters,
 )
 from wingman.infrastructure.keys import host_keys_path, read_host_keys
 
@@ -264,53 +262,18 @@ def _write_settings(home: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def test_woven_clutters_unset_is_inert(tmp_path: Path) -> None:
-    """Absent config is not an error — the same posture as every other
-    optional host setting."""
-    home = tmp_path / "home"
-    assert woven_clutters(home) == ()
-    assert woven_attribution(home) is None
-
-
-def test_woven_clutters_parses_a_comma_separated_list(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    _write_settings(home, "WINGMAN_WOVEN_CLUTTERS=personal,sanderson,,personal\n")
-    # order preserved, blanks dropped, duplicates removed
-    assert woven_clutters(home) == ("personal", "sanderson")
-
-
-def test_woven_clutters_accepts_a_quoted_list_with_spaces(tmp_path: Path) -> None:
-    """wingman.env is shlex-strict: spaces need quoting. Both forms work."""
-    home = tmp_path / "home"
-    _write_settings(home, 'WINGMAN_WOVEN_CLUTTERS="personal, sanderson"\n')
-    assert woven_clutters(home) == ("personal", "sanderson")
-
-
 def test_unquoted_spaces_say_where_the_problem_is(tmp_path: Path) -> None:
+    """wingman.env is shlex-strict: a stray unquoted space is a file:line
+    error, not a silently misread value."""
     home = tmp_path / "home"
-    _write_settings(home, "WINGMAN_WOVEN_CLUTTERS=personal, sanderson\n")
+    _write_settings(home, "WINGMAN_OPERATOR_NAME=Dave Holmes\n")
     with pytest.raises(HostEnvironmentError, match="must be quoted"):
-        woven_clutters(home)
+        read_host_settings(home)
 
 
-def test_one_declared_clutter_attributes_automatically(tmp_path: Path) -> None:
+def test_a_retired_setting_is_ignored_not_an_error(tmp_path: Path) -> None:
+    """A box that still carries WINGMAN_WOVEN_CLUTTERS (retired, RFC-097)
+    keeps working: unrecognized names are skipped before they are parsed."""
     home = tmp_path / "home"
-    _write_settings(home, "WINGMAN_WOVEN_CLUTTERS=personal\n")
-    assert woven_attribution(home) == "personal"
-
-
-def test_several_declared_clutters_refuse_to_guess(tmp_path: Path) -> None:
-    """Two clutters are two different sets of people who consented to two
-    different pools. Picking one silently is the failure this prevents."""
-    home = tmp_path / "home"
-    _write_settings(home, "WINGMAN_WOVEN_CLUTTERS=personal,sanderson\n")
-    assert woven_clutters(home) == ("personal", "sanderson")
-    assert woven_attribution(home) is None
-
-
-def test_woven_clutters_is_a_recognized_setting(tmp_path: Path) -> None:
-    """Unrecognized names are silently ignored by read_host_settings, so a
-    setting that is not in HOST_SETTINGS would read as permanently unset."""
-    home = tmp_path / "home"
-    _write_settings(home, "WINGMAN_WOVEN_CLUTTERS=personal\n")
-    assert read_host_settings(home) == {"WINGMAN_WOVEN_CLUTTERS": "personal"}
+    _write_settings(home, "WINGMAN_WOVEN_CLUTTERS=personal, sanderson\nWINGMAN_OPERATOR_NAME=dhk\n")
+    assert read_host_settings(home) == {"WINGMAN_OPERATOR_NAME": "dhk"}
