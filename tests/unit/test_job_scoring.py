@@ -617,6 +617,9 @@ def _pay_verdict(posting: str, quote: str, clause: str = PAY_FLOOR) -> object:
         ("$142,600 - $257,600", "$142,600 - $257,600"),  # #544's Block posting
         ("$190,000 – $230,000", "$190,000"),  # the judge quoted only the low end
         ("$200k to $240k", "$200k to $240k"),
+        ("$190,000–230,000", "$190,000–230,000"),  # one currency symbol for both ends
+        ("$190,000–230,000", "$190,000"),
+        ("$190-230k", "$190-230k"),  # one scale for both ends
     ],
 )
 def test_a_range_whose_top_reaches_the_floor_is_never_filtered(band: str, quote: str) -> None:
@@ -659,6 +662,24 @@ def test_a_guess_word_the_criteria_themselves_use_is_not_a_guess() -> None:
             _judgment(
                 hard_filter_failed="Roles likely to need weekly travel",
                 hard_filter_quote="Expect weekly travel to customer sites.",
+                score=0,
+            )
+        ),
+    )
+    assert opening.filtered
+
+
+def test_a_qualitative_pay_filter_needs_no_figure() -> None:
+    """Codex on #715: "no commission-only" is proved by words, not a number."""
+    criteria = "## Hard filters\n- No commission-only compensation\n"
+    posting = POSTING + " This is a commission-only role."
+    opening = judge_posting(
+        posting,
+        criteria,
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed="No commission-only compensation",
+                hard_filter_quote="This is a commission-only role.",
                 score=0,
             )
         ),

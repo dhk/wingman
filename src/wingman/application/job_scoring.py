@@ -398,36 +398,49 @@ _PAY_WORDS = re.compile(r"\b(salary|base|pay|comp|compensation|wage|ote)\b", re.
 _FLOOR_WORDS = re.compile(
     r"\b(below|under|less than|lower than|beneath|minimum|floor|at least)\b", re.IGNORECASE
 )
-_MONEY_PATTERN = r"[$£€]\s?(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?[kKmM]?\b"
-_MONEY = re.compile(r"[$£€]\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?\b")
-_RANGE = re.compile(rf"({_MONEY_PATTERN})\s*(?:-|–|—|to)\s*({_MONEY_PATTERN})", re.IGNORECASE)
+_NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?"
+_MONEY = re.compile(rf"[$£€]\s?{_NUMBER}\b")
+# A range's upper end may share the lower end's currency symbol and scale:
+# "$190,000–230,000" and "$190-230k" are both one range (#544 review).
+_RANGE = re.compile(rf"[$£€]\s?{_NUMBER}\s*(?:-|–|—|to)\s*[$£€]?\s?{_NUMBER}\b", re.IGNORECASE)
+
+
+def _scaled(number: str, scale: str) -> float:
+    value = float(number.replace(",", ""))
+    if scale.lower() == "k":
+        return value * 1_000
+    if scale.lower() == "m":
+        return value * 1_000_000
+    return value
 
 
 def _amounts(text: str) -> list[float]:
     """Currency figures in `text`, in whole units ($225k and $225,000 alike)."""
-    values = []
-    for number, scale in _MONEY.findall(text):
-        value = float(number.replace(",", ""))
-        if scale.lower() == "k":
-            value *= 1_000
-        elif scale.lower() == "m":
-            value *= 1_000_000
-        values.append(value)
-    return values
+    return [_scaled(number, scale) for number, scale in _MONEY.findall(text)]
 
 
-def _published_top(quoted: list[float], folded_posting: str) -> float:
+def _ranges(text: str) -> list[tuple[float, float]]:
+    """Published ranges in `text`; a scale on either end applies to both."""
+    found = []
+    for low, low_scale, high, high_scale in _RANGE.findall(text):
+        found.append(
+            (_scaled(low, low_scale or high_scale), _scaled(high, high_scale or low_scale))
+        )
+    return found
+
+
+def _published_top(quote: str, folded_posting: str) -> float:
     """The highest figure the posting publishes for what the judge quoted.
 
     A judge that quotes only the low end of a range ("$190,000") is still
     filtering on a range: any posted range containing a quoted figure
     counts at its top.
     """
+    quoted = set(_amounts(quote)) | {value for pair in _ranges(quote) for value in pair}
     tops = [max(quoted)]
-    for low, high in _RANGE.findall(folded_posting):
-        bounds = _amounts(low) + _amounts(high)
-        if len(bounds) == 2 and any(value in quoted for value in bounds):
-            tops.append(max(bounds))
+    for low, high in _ranges(folded_posting):
+        if low in quoted or high in quoted:
+            tops.append(max(low, high))
     return max(tops)
 
 
@@ -447,13 +460,15 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
     guess = _GUESS_WORDS.search(clause)
     if guess and guess.group(0).lower() not in criteria.lower():
         return kept + "it rests on a guess about the posting, not on what it states."
-    if _PAY_WORDS.search(clause):
+    floor = _amounts(clause)
+    # Only a numeric pay limit needs a figure: "no commission-only roles" is
+    # proved by words, and keeps the verbatim-quote check above (#544 review).
+    if floor and _PAY_WORDS.search(clause):
         quoted = _amounts(quote)
         if not quoted:
             return kept + "the quoted words contain no pay figure to filter on."
-        floor = _amounts(clause)
-        if floor and _FLOOR_WORDS.search(clause):
-            top, minimum = _published_top(quoted, folded_posting), max(floor)
+        if _FLOOR_WORDS.search(clause):
+            top, minimum = _published_top(quote, folded_posting), max(floor)
             if top >= minimum:
                 return (
                     kept + f"the posting publishes {_money(top)}, at or above "
