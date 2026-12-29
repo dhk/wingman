@@ -46,6 +46,34 @@ def find_answer(answer_id_prefix: str, storage: Storage) -> AnswerRecord:
     return matches[0]
 
 
+def resolve_opportunity_id(opportunity_id: str, storage: Storage) -> str:
+    """The full id of the opportunity a caller named by id or id prefix (#498).
+
+    Linking an answer is a fact, so an id that names no opportunity, or
+    more than one, is refused rather than stored and left dangling.
+    """
+    prefix = opportunity_id.strip()
+    if not prefix:
+        return ""
+    matches = [
+        opportunity.opportunity_id
+        for opportunity in storage.list_opportunities()
+        if opportunity.opportunity_id.startswith(prefix)
+    ]
+    if not matches:
+        raise IngestError(
+            f"no assessed opportunity with id {prefix!r}; see 'wingman opportunities' "
+            "for ids. Nothing was saved."
+        )
+    if len(matches) > 1:
+        shorts = ", ".join(match[:8] for match in matches)
+        raise IngestError(
+            f"opportunity id {prefix!r} is ambiguous ({shorts}); use more characters. "
+            "Nothing was saved."
+        )
+    return matches[0]
+
+
 def save_answer(
     question: str,
     answer: str,
@@ -55,6 +83,7 @@ def save_answer(
     asked_on: str = "",
     answer_id: str = "",
     source: str = "",
+    opportunity_id: str = "",
 ) -> tuple[AnswerRecord, bool]:
     """Store a refined answer; with answer_id, revise that record in place.
 
@@ -68,11 +97,16 @@ def save_answer(
     tell a form answer from one they refined with the assistant, which are
     different levels of polish and deserve different amounts of trust when
     pasted into an application.
+
+    'opportunity_id' (an id or unique prefix) links the answer to the
+    opportunity it was refined for (#498), so the opportunity list counts
+    it exactly instead of guessing from company and role text.
     """
     if not question.strip():
         raise IngestError("the question is empty; nothing to save.")
     if not answer.strip():
         raise IngestError("the answer is empty; refine it first, then save.")
+    linked = resolve_opportunity_id(opportunity_id, storage)
     if answer_id.strip():
         existing = find_answer(answer_id, storage)
         record = existing.model_copy(
@@ -83,6 +117,7 @@ def save_answer(
                 "role_title": role_title.strip() or existing.role_title,
                 "asked_on": asked_on.strip() or existing.asked_on,
                 "source": source.strip() or existing.source,
+                "opportunity_id": linked or existing.opportunity_id,
                 "updated_at": datetime.now(UTC),
             }
         )
@@ -96,6 +131,7 @@ def save_answer(
         role_title=role_title.strip(),
         asked_on=asked_on.strip(),
         source=source.strip(),
+        opportunity_id=linked,
     )
     storage.save_answer(record)
     _logger.info("answer saved id=%s company=%s", record.answer_id, record.company or "-")
