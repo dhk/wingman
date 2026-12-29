@@ -21,6 +21,9 @@ reports/*
 traces/
 secrets/
 
+# Written by hatch_build.py on every package build from git history (#730).
+src/wingman/changelog_data.py
+
 # Written by scripts/wingman-tool-install.sh while pinning an install to
 # uv.lock; removed on exit, but a killed run must not leave a tracked file.
 .tool-constraints.txt
