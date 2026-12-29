@@ -10,6 +10,30 @@ committed static file rather than a live git read.
 from __future__ import annotations
 
 CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
+    ("2026-12-29", 723, "Structured pay output replaces the regex pay parser (#717)"),
+    ("2026-12-29", 722, "docs: first-run docs ask for OPENROUTER_API_KEY (#721)"),
+    (
+        "2026-12-29",
+        720,
+        "test(tenant): an open session can run nothing after URL retirement (#643)",
+    ),
+    ("2026-12-29", 719, "Restore missing originals; never keep a corpus upload (#644)"),
+    ("2026-12-28", 718, "chore(hosting): retire WINGMAN_WOVEN_CLUTTERS; nothing read it (RFC-097)"),
+    (
+        "2026-12-28",
+        716,
+        "refactor(woven): retire the Woven HTTP bridge; the agent calls Woven (#467)",
+    ),
+    ("2026-12-28", 714, "docs(oauth): accurate helper rollback and a real link (#661)"),
+    ("2026-12-28", 713, "fix(onboarding): OAuth operator wrapper follow-ups (#642)"),
+    ("2026-12-28", 715, "A hard filter fires only on what the posting states (#544)"),
+    ("2026-12-28", 712, "fix(status): wg status follow-ups (#641)"),
+    ("2026-12-28", 711, "fix(tenant): capability URL retirement follow-ups (#643)"),
+    (
+        "2026-12-28",
+        710,
+        "fix(import): keep a duplicate resume upload when the original is gone (#644)",
+    ),
     ("2026-12-28", 708, "docs: fold the independent review into the co-pilot design"),
     (
         "2026-12-25",
@@ -1009,7 +1033,7 @@ CHANGELOG_DATA: tuple[tuple[str, int, str], ...] = (
 # runtime against the running build's own hatch-vcs-embedded commit hash
 # (wingman.domain.changelog.staleness_note) so the tool can say when its
 # own data is known to be behind, instead of reporting a confident zero.
-GENERATED_FROM_COMMIT = "0685aa8068bed8c55db472f4b2c8d08ae97ec86e"
+GENERATED_FROM_COMMIT = "02cb8a224137ae8e5c860bcc234d07310e7b347a"
 
 # Commits past the most recent tag at that same sha (#202, #228 review).
 # The sha above is an IDENTITY — what the self-consistency test
@@ -1019,4 +1043,4 @@ GENERATED_FROM_COMMIT = "0685aa8068bed8c55db472f4b2c8d08ae97ec86e"
 # This distance survives being committed and is the same number a
 # version's '.devN' carries, so staleness_note can subtract the two and
 # say how many merges are missing. -1 means 'cannot verify'.
-GENERATED_FROM_DISTANCE = 184
+GENERATED_FROM_DISTANCE = 196
