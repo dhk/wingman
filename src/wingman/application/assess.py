@@ -130,8 +130,9 @@ def _posting_details(
     """Keep only details found verbatim in the posting (#497).
 
     A value the model gave that is not in the text is dropped to None
-    (unknown), never stored as fact. A pay band the model reported absent
-    becomes NOT_PUBLISHED, which is a fact about the posting.
+    (unknown), never stored as fact. A pay band the model explicitly reported
+    absent (comp_band: null) becomes NOT_PUBLISHED, which is a fact about the
+    posting; a band it never answered about stays unknown.
     """
     folded = fold_whitespace(text).lower()
 
@@ -142,7 +143,14 @@ def _posting_details(
 
     proposed = proposed or ProposedPosting()
     band = proposed.comp_band
-    comp_band = NOT_PUBLISHED if band is None or not band.strip() else verbatim(band)
+    if band is not None and band.strip():
+        comp_band = verbatim(band)
+    elif "comp_band" in proposed.model_fields_set:
+        # The model said, explicitly, that the posting states no pay.
+        comp_band = NOT_PUBLISHED
+    else:
+        # No answer at all (no posting object, or no comp_band key): unknown.
+        comp_band = None
     fetched = text.lstrip().startswith("Source: https://")
     return PostingDetails(
         title=verbatim(proposed.title),

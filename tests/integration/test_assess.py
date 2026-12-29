@@ -323,3 +323,21 @@ def test_the_listing_shows_details_or_says_they_were_not_captured(workspace: Con
         storage.save_opportunity(old.model_copy(update={"posting": None}))
         listing = render_opportunity_listing(list_opportunity_summaries(storage, workspace))
     assert "pay: not captured (assessed before #497)" in listing
+
+
+def test_no_answer_about_pay_is_unknown_not_not_published(workspace: Config) -> None:
+    """Codex on #734: a reply with no posting object, or no comp_band key, says
+    nothing about pay, so it must not be recorded as 'not published'."""
+    _, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        bare = assess_job(FIXTURE / "job.md", workspace, storage, _providers()[0], assess)
+        first = storage.get_opportunity(bare.opportunity_id)
+        assert first is not None and first.posting is not None
+        assert first.posting.comp_band is None
+        keyless = assess_job(
+            FIXTURE / "job.md", workspace, storage, _with_posting({"company": "Acme"}), assess
+        )
+        second = storage.get_opportunity(keyless.opportunity_id)
+    assert second is not None and second.posting is not None
+    assert second.posting.comp_band is None
