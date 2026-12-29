@@ -254,17 +254,18 @@ def _next_action(assessments: list[RequirementAssessment]) -> str:
 # rather than when the posting is missing (#517).
 _BLOCKED_STATUSES = frozenset({401, 403, 429, 503})
 
-# Phrases a bot-protection interstitial shows in place of the page. Checked
-# only on short pages, so a real posting that mentions a CAPTCHA in passing
-# is never mistaken for one.
+# Phrases a bot-protection interstitial shows in place of the page: whole
+# phrases an interstitial uses, never a bare word like "captcha" that a real
+# posting can contain ("build CAPTCHA integrations"). Checked only on short
+# pages, so a long posting quoting one is never mistaken for a block.
 _BOT_CHECK_MARKERS = (
-    "just a moment",
-    "attention required",
+    "just a moment...",
+    "attention required! | cloudflare",
     "verify you are human",
     "verifying you are human",
-    "checking your browser",
+    "checking your browser before accessing",
+    "checking if the site connection is secure",
     "enable javascript and cookies to continue",
-    "captcha",
 )
 _BOT_CHECK_MAX_CHARS = 1500
 

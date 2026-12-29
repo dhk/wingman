@@ -55,7 +55,10 @@ def test_a_missing_page_is_not_called_a_block(workspace: Path) -> None:
 
 
 def test_a_bot_check_page_is_a_block_not_a_posting(workspace: Path) -> None:
-    page = b"<html><body><h1>Just a moment...</h1><p>Checking your browser.</p></body></html>"
+    page = (
+        b"<html><body><h1>Just a moment...</h1>"
+        b"<p>Checking your browser before accessing jobs.example.com.</p></body></html>"
+    )
     with pytest.raises(IngestError, match="a bot check page"):
         fetch_job_posting(URL, load_config(), fetcher=lambda url: page)
 
@@ -66,6 +69,21 @@ def test_a_real_posting_that_mentions_captcha_still_assesses(workspace: Path) ->
         URL, load_config(), fetcher=lambda url: b"<html><body><p>" + body + b"</p></body></html>"
     )
     assert "CAPTCHA-resistant" in path.read_text(encoding="utf-8")
+
+
+def test_a_short_real_posting_that_mentions_captcha_still_assesses(workspace: Path) -> None:
+    """Codex on #733: a bare 'captcha' in a short posting is not a block."""
+    body = (
+        b"Security Engineer, Fraud. You will build CAPTCHA integrations and bot "
+        b"defenses for our checkout, partner with payments on risk rules, and own "
+        b"abuse metrics end to end. Five years in application security or fraud "
+        b"engineering, and fluency in Go or Python, are required for this role."
+    )
+    assert 200 < len(body) < 1500
+    path = fetch_job_posting(
+        URL, load_config(), fetcher=lambda url: b"<html><body><p>" + body + b"</p></body></html>"
+    )
+    assert "CAPTCHA integrations" in path.read_text(encoding="utf-8")
 
 
 def test_a_saved_pdf_posting_reads_as_text(tmp_path: Path) -> None:
