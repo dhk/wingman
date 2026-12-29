@@ -3554,6 +3554,10 @@ def ingest_resume_file(content_base64: str, filename: str) -> str:
             report = ingest_resume(
                 path, config, storage, get_provider(CapabilityClass.EXTRACT_FAST, config)
             )
+            if report.source_reused and not _original_still_stored(
+                storage, report.source_record_id, config
+            ):
+                _restore_original(storage, report.source_record_id, config, path)
             if report.source_reused and _original_still_stored(
                 storage, report.source_record_id, config
             ):
@@ -3587,6 +3591,28 @@ def _original_still_stored(storage: Storage, record_id: str, config: Config) -> 
     locator = Path(record.source_locator)
     original = locator if locator.is_absolute() else config.data_dir / locator
     return original.is_file()
+
+
+def _restore_original(storage: Storage, record_id: str, config: Config, upload: Path) -> None:
+    """Put a duplicate upload back where the reused record's missing file was (#644).
+
+    Source records are immutable (DESIGN.md), so the record is not repointed:
+    the upload moves to the record's own locator instead, and the evidence
+    points at a file again. Only inside this workspace's inbox (a CLI ingest
+    can record a path in the user's own filesystem, which is never written)
+    and only for the same file type, so a .pdf locator never holds .docx
+    bytes. Otherwise the upload stays where it is, unreferenced but kept.
+    """
+    record = storage.get_source_record(record_id)
+    if record is None:
+        return
+    locator = Path(record.source_locator)
+    original = (locator if locator.is_absolute() else config.data_dir / locator).resolve()
+    inbox = config.inbox_dir.resolve()
+    if not original.is_relative_to(inbox) or original.suffix.lower() != upload.suffix.lower():
+        return
+    original.parent.mkdir(parents=True, exist_ok=True)
+    upload.replace(original)
 
 
 def _file_import_failure(stored: bool) -> str:
@@ -3670,12 +3696,11 @@ def corpus_add(content_base64: str, filename: str, source_type: str = "writing")
         return f"Nothing was added: {rejection_reason(exc, path, name)} The upload was not kept."
     except OSError:
         return _file_import_failure(stored)
-    kept = ""
-    if not report.added:
-        # Nothing landed in the corpus (add_to_corpus keeps its own copy of
-        # each document it does add), so this upload is not lineage for anything.
-        discard_upload(path)
-        kept = "\nNothing was added, so the upload was not kept."
+    # add_to_corpus keeps its own inbox copy of each document it adds, and the
+    # source record points at that copy, so the upload itself is lineage for
+    # nothing whether or not anything was added (#644).
+    discard_upload(path)
+    kept = "\nNothing was added, so the upload was not kept." if not report.added else ""
     return (
         f"Added: {report.added}  Duplicates skipped: {report.skipped_duplicates}  "
         f"Unsupported: {len(report.skipped_unsupported)}  Failures: {len(report.failures)}\n"

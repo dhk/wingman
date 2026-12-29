@@ -93,7 +93,7 @@ def test_refiling_same_bytes_same_person_is_idempotent(workspace):
         [entry] = storage.list_log_entries(person.person_id)
     for _ in range(2):
         result = mcp.ingest_transcript(payload(RAW), "renamed.txt", person.name, digest)
-        assert f"already filed on {entry.happened_at.date().isoformat()}" in result.lower()
+        assert f"already filed on {entry.happened_at.date().isoformat()} (utc)" in result.lower()
     assert set(workspace.inbox_dir.iterdir()) == files
     with Storage(workspace.db_path) as storage:
         assert storage.count_source_records() == count
@@ -198,4 +198,73 @@ def test_resume_duplicate_upload_is_kept_when_original_is_gone(workspace):
     for original in originals:
         original.unlink()
     assert "Duplicates skipped: 4" in mcp.ingest_resume_file(data, "resume.md")
-    assert len(list(workspace.inbox_dir.iterdir())) == 1
+    # The upload takes the missing original's place, so the evidence points
+    # at a file again without the immutable record being repointed.
+    assert set(workspace.inbox_dir.iterdir()) == originals
+    with Storage(workspace.db_path) as storage:
+        for item in storage.list_profile_items():
+            for evidence in item.evidence:
+                source = storage.get_source_record(evidence.source_record_id)
+                assert (workspace.data_dir / source.source_locator).is_file()
+
+
+def test_resume_upload_of_another_file_type_never_fills_the_original_path(workspace):
+    """#644: a .txt upload never takes a missing .md original's place."""
+    fixtures = Path(__file__).resolve().parents[2] / "fixtures/profile_extraction/case_001_basic"
+    workspace.models_config_path.write_text(
+        f'[models.extract_fast]\nprovider = "recorded"\npath = "{fixtures / "response.json"}"\n'
+    )
+    raw = (fixtures / "resume.md").read_bytes()
+    assert "Accepted: 4" in mcp.ingest_resume_file(payload(raw), "resume.md")
+    [original] = workspace.inbox_dir.iterdir()
+    original.unlink()
+    result = mcp.ingest_resume_file(payload(raw), "resume.txt")
+    assert "Duplicates skipped" in result
+    assert not original.exists()
+    assert [path.suffix for path in workspace.inbox_dir.iterdir()] == [".txt"]
+
+
+def test_corpus_upload_is_never_kept_beside_its_documents(workspace):
+    """#644: add_to_corpus keeps its own copy of each document, so the upload
+    itself is discarded even when something was added."""
+    assert "Added: 1" in mcp.corpus_add(payload(b"# Essay\nSynthetic prose."), "essay.md")
+    data = archive({"essay.md": "# Essay\nSynthetic prose.", "new.md": "# New\nMore prose."})
+    assert "Added: 1" in mcp.corpus_add(data, "writing.zip")
+    with Storage(workspace.db_path) as storage:
+        documents = storage.list_corpus_documents()
+        locators = {
+            (workspace.data_dir / storage.get_source_record(d.source_record_id).source_locator)
+            for d in documents
+        }
+    assert len(documents) == 2
+    assert set(workspace.inbox_dir.iterdir()) == locators
+
+
+def test_corpus_duplicate_restores_a_missing_stored_copy(workspace):
+    """#644: a duplicate whose stored file is gone puts the file back."""
+    raw = b"# Essay\nSynthetic prose."
+    assert "Added: 1" in mcp.corpus_add(payload(raw), "essay.md")
+    [stored] = workspace.inbox_dir.iterdir()
+    stored.unlink()
+    assert "Duplicates skipped: 1" in mcp.corpus_add(payload(raw), "essay.md")
+    assert list(workspace.inbox_dir.iterdir()) == [stored]
+    assert stored.read_bytes() == raw
+
+
+def test_corpus_duplicate_never_rebuilds_a_binary_original(workspace):
+    """#719 review: a resume record hashes extracted text, so a missing .pdf
+    original must not be rewritten with that text."""
+    from wingman.domain import SourceRecord
+
+    raw = "# Essay\nSynthetic prose."
+    missing = workspace.inbox_dir / "20260101T000000-resume.pdf"
+    with Storage(workspace.db_path) as storage:
+        storage.add_source_record(
+            SourceRecord(
+                source_type="resume",
+                source_locator=str(missing.relative_to(workspace.data_dir)),
+                content_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+            )
+        )
+    assert "Added: 1" in mcp.corpus_add(payload(raw.encode("utf-8")), "essay.md")
+    assert not missing.exists()
