@@ -17,6 +17,7 @@ instead of failing to import.
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -44,12 +45,27 @@ def write_changelog_data(root: Path) -> tuple[bool, str]:
     try:
         if not (root / ".git").exists():
             raise FileNotFoundError("no git history in this source tree")
+        if _is_shallow(root):
+            raise RuntimeError("shallow clone; older merges would be missing")
         count, stamp = _load_generator(root / GENERATOR).generate(output)
     except Exception as exc:  # noqa: BLE001 - see docstring
         if not output.exists():
             output.write_text(EMPTY, encoding="utf-8")
         return False, f"changelog: not generated ({exc}); using the copy on hand"
     return True, f"changelog: {count} entries as of {stamp[:9]}"
+
+
+def _is_shallow(root: Path) -> bool:
+    """A shallow clone has .git but only part of the history: generating from
+    it would silently drop older entries, so treat it as no history."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-shallow-repository"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip() == "true"
 
 
 def _load_generator(path: Path) -> Any:

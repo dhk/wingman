@@ -100,6 +100,22 @@ def test_the_hook_builds_from_a_checkouts_history(tmp_path: Path) -> None:
     ]
 
 
+def test_a_shallow_clone_is_not_mistaken_for_the_full_history(tmp_path: Path) -> None:
+    """Codex on #731: generating from a depth-1 clone would ship one entry."""
+    full = _copy_tree(tmp_path, with_git=True)
+    shallow = tmp_path / "shallow"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", f"file://{full}", str(shallow)], check=True
+    )
+    (shallow / "scripts").mkdir(exist_ok=True)
+    shutil.copy(_REPO_ROOT / "scripts" / "generate_changelog.py", shallow / "scripts")
+    (shallow / "src" / "wingman").mkdir(parents=True)
+    ok, message = _load_hook().write_changelog_data(shallow)
+    assert not ok and "shallow" in message
+    data = _load_data(shallow / "src" / "wingman" / "changelog_data.py")
+    assert data.CHANGELOG_DATA == ()
+
+
 def test_without_git_the_hook_keeps_the_copy_on_hand(tmp_path: Path) -> None:
     """An sdist carries the generated file; a build from it must not erase it."""
     root = _copy_tree(tmp_path, with_git=False)
