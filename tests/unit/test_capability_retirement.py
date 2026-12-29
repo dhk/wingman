@@ -337,6 +337,37 @@ def test_reload_retirement_and_undo_enforce_original_route(
     assert client.get("/mcp/synthetic-secret-token").status_code == 200
 
 
+def test_an_open_session_cannot_run_anything_after_retirement(
+    setup: tuple[Path, Path, Path, Path],
+) -> None:
+    """#643 decision: an SSE stream already open on a retired URL may stay open,
+    because it only carries server-to-client messages. Every client message is
+    a new POST, which is authenticated again: after retire-url and a reload,
+    the next POST on the existing session gets 401 and never reaches the
+    transport."""
+    index = tenants.TenantIndex.from_registry_path(setup[0])
+    reached: list[str] = []
+
+    async def transport(request: Any) -> PlainTextResponse:
+        session = request.headers.get("mcp-session-id")
+        reached.append(session or "new")
+        return PlainTextResponse("ok", headers={"Mcp-Session-Id": session or "session-1"})
+
+    endpoint = Route("/mcp/{token}", transport, methods=["GET", "POST"])
+    endpoint.app = TenantRoutingASGIApp(endpoint.app, index)
+    client = TestClient(Starlette(routes=[endpoint]))
+    session_id = client.post("/mcp/synthetic-secret-token").headers["mcp-session-id"]
+    resumed = {"Mcp-Session-Id": session_id}
+    assert client.post("/mcp/synthetic-secret-token", headers=resumed).status_code == 200
+    assert reached == ["new", session_id]
+
+    assert command(setup, "retire-url", "alice").exit_code == 0
+    index.reload(setup[0])
+
+    assert client.post("/mcp/synthetic-secret-token", headers=resumed).status_code == 401
+    assert reached == ["new", session_id]
+
+
 def test_undo_needs_only_registry_when_oauth_is_broken(
     setup: tuple[Path, Path, Path, Path],
 ) -> None:
