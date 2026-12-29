@@ -400,3 +400,30 @@ def test_objectives_list_keeps_an_objective_moved_by_a_merge(workspace: Config) 
         storage.merge_person(keep.person_id, absorb.person_id)
         listing = render_objective_list(storage)
     assert "Relationship objectives (1)" in listing and "Brandon G:" in listing
+
+
+def test_objectives_list_counts_an_interaction_linked_from_someone_else(
+    workspace: Config,
+) -> None:
+    """Codex on #725: logged once against Ishana with a link to Brandon still counts."""
+    from datetime import UTC, datetime, timedelta
+
+    from wingman.application.subjects import log_for_subject
+    from wingman.domain.subject import SubjectKind
+
+    with Storage(workspace.db_path) as storage:
+        add_person("Brandon Galang", storage)
+        add_person("Ishana Gupta", storage)
+        saved = save_objective("Brandon Galang", GOAL, THESIS, NEXT_MOVE, storage)
+        year_ago = datetime.now(UTC) - timedelta(days=365)
+        storage.save_objective(saved.model_copy(update={"created_at": year_ago}))
+        log_for_subject(
+            SubjectKind.PERSON,
+            "Ishana Gupta",
+            "Lunch with Ishana and Brandon.",
+            workspace,
+            storage,
+            links=["person:Brandon Galang"],
+        )
+        listing = render_objective_list(storage)
+    assert "Brandon Galang: 0 day(s) quiet (last logged" in listing

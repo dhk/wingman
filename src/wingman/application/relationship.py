@@ -129,6 +129,16 @@ def render_objective(person: Person, objective: RelationshipObjective) -> str:
     )
 
 
+def _interaction_times(person: Person, storage: Storage) -> list[datetime]:
+    """When each interaction with this person happened, including ones logged
+    against someone else with a link to them (the relationship_log 'links' path)."""
+    from wingman.application.subjects import timeline
+    from wingman.domain.subject import SubjectKind, SubjectRef
+
+    ref = SubjectRef(kind=SubjectKind.PERSON, subject_id=person.person_id, label=person.name)
+    return [entry.happened_at for entry in timeline(ref, storage)]
+
+
 def render_objective_list(storage: Storage, now: datetime | None = None) -> str:
     """Every relationship objective, most neglected first (#462).
 
@@ -143,7 +153,7 @@ def render_objective_list(storage: Storage, now: datetime | None = None) -> str:
         person = storage.get_person(objective.person_id)
         if person is None:
             continue
-        logged = [entry.happened_at for entry in storage.list_log_entries(person.person_id)]
+        logged = _interaction_times(person, storage)
         last = max(logged) if logged else None
         quiet = (now - (last or objective.created_at)).days
         since = f"last logged {last.date().isoformat()}" if last else "nothing logged yet"
