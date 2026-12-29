@@ -3077,7 +3077,7 @@ def people_news(
     seen: str = typer.Option(
         "",
         "--seen",
-        help="Mark stored items seen instead of fetching: numbers from the list ('1,3') or 'all'.",
+        help="Mark stored items seen instead of fetching: the [keys] from the list, or 'all'.",
     ),
 ) -> None:
     """Fetch recent news mentioning this person or their company (explicit fetch).
@@ -3127,8 +3127,8 @@ def people_news(
             typer.echo(f"No recent news found for {report.query}.")
         return
     typer.echo(f"News for {report.query}:")
-    for number, title in enumerate(report.titles, start=1):
-        typer.echo(f"{number}. {title}")
+    for number, (title, key) in enumerate(zip(report.titles, report.keys, strict=True), 1):
+        typer.echo(f"{number}. {title}  [{key}]")
     summary = f"{report.stored} items stored"
     dropped_bits = []
     if report.dropped:

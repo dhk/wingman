@@ -5397,9 +5397,10 @@ def people_news(name: str, seen: str = "") -> str:
     export's News quadrant.
 
     seen acknowledges stored items instead of fetching (#549): pass the
-    numbers this tool printed ('1,3') or 'all'. An acknowledged item leaves
-    the snapshot and is skipped by every later fetch, so it never comes back.
-    Mark only items the user said they've seen.
+    bracketed keys this tool printed ('a1b2c3d4,e5f6a7b8') or 'all'. Keys
+    come from each article's URL, so they don't shift as items are marked.
+    An acknowledged item leaves the snapshot and is skipped by every later
+    fetch, so it never comes back. Mark only items the user said they've seen.
     """
     from wingman.application.news import STALE_AFTER_DAYS, fetch_person_news, mark_news_seen
 
@@ -5434,7 +5435,10 @@ def people_news(name: str, seen: str = "") -> str:
             return f"{' and '.join(reasons)} for {report.query}; nothing stored."
         return f"No recent news found for {report.query}."
     lines = [f"News for {report.query}:"]
-    lines.extend(f"{number}. {title}" for number, title in enumerate(report.titles, start=1))
+    lines.extend(
+        f"{number}. {title}  [{key}]"
+        for number, (title, key) in enumerate(zip(report.titles, report.keys, strict=True), 1)
+    )
     summary = f"{report.stored} items stored"
     dropped_bits = []
     if report.dropped:

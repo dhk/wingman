@@ -11,6 +11,7 @@ nothing else about the workspace leaves the machine.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -101,10 +102,11 @@ class NewsReport(BaseModel):
     dropped_stale: int = 0
     dropped_seen: int = 0
     titles: list[str] = Field(default_factory=list)
+    keys: list[str] = Field(default_factory=list)
 
 
 def ordered_news(items: list[NewsItem]) -> list[NewsItem]:
-    """Newest first, undated last: the order people_news numbers them in."""
+    """Newest first, undated last: the order people_news lists them in."""
     return sorted(
         items,
         key=lambda item: (
@@ -115,11 +117,19 @@ def ordered_news(items: list[NewsItem]) -> list[NewsItem]:
     )
 
 
-def mark_news_seen(person: Person, which: str, storage: Storage) -> list[NewsItem]:
-    """Acknowledge stored news items by their people_news number ('1,3') or 'all' (#549).
+def news_key(url: str) -> str:
+    """A short id for one article, stable across fetches: the same URL always
+    gets the same key, so a mark can only ever hit the article it names."""
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:8]
 
-    An acknowledged item leaves the stored snapshot and is skipped by every
-    later fetch, so it no longer resurfaces in the export or the focus list.
+
+def mark_news_seen(person: Person, which: str, storage: Storage) -> list[NewsItem]:
+    """Acknowledge stored news items by the keys people_news printed ('a1b2c3d4,…')
+    or 'all' (#549).
+
+    Keys come from the article URL, so marking one item never changes what
+    another key means. An acknowledged item leaves the stored snapshot and is
+    skipped by every later fetch, so it no longer resurfaces.
     """
     stored = ordered_news(storage.list_person_news(person.person_id))
     if not stored:
@@ -128,17 +138,16 @@ def mark_news_seen(person: Person, which: str, storage: Storage) -> list[NewsIte
     if wanted == "all":
         chosen = stored
     else:
-        try:
-            numbers = {int(part) for part in wanted.replace(" ", "").split(",") if part}
-        except ValueError:
-            raise IngestError(f"use item numbers like '1,3' or 'all', not {which!r}.") from None
-        bad = sorted(number for number in numbers if not 1 <= number <= len(stored))
-        if not numbers or bad:
+        keys = [part for part in re.split(r"[\s,]+", wanted) if part]
+        by_key = {news_key(item.url): item for item in stored}
+        unknown = [key for key in keys if key not in by_key]
+        if not keys or unknown:
             raise IngestError(
-                f"{person.name} has {len(stored)} stored news item(s); "
-                f"{', '.join(map(str, bad)) or 'none'} is out of range. Nothing was marked."
+                f"no stored news item for {person.name} has key "
+                f"{', '.join(unknown) or 'none given'}; use the keys people_news printed, "
+                "or 'all'. Nothing was marked."
             )
-        chosen = [stored[number - 1] for number in sorted(numbers)]
+        chosen = [by_key[key] for key in dict.fromkeys(keys)]
     storage.mark_news_seen(person.person_id, [item.url for item in chosen])
     _logger.info("news seen person=%s marked=%d", person.name, len(chosen))
     return chosen
@@ -222,4 +231,5 @@ def fetch_person_news(
         dropped_stale=dropped_stale,
         dropped_seen=dropped_seen,
         titles=[item.title for item in items],
+        keys=[news_key(item.url) for item in items],
     )
