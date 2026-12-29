@@ -4990,6 +4990,33 @@ def assess_job_file(content_base64: str, filename: str) -> str:
 
 
 @server.tool()
+def changes_since(since: str) -> str:
+    """Ids that changed since a timestamp, for refreshing a dashboard cheaply (#504).
+
+    since is an ISO-8601 timestamp with a timezone — normally the as_of
+    the previous call returned. Returns JSON: opportunities, people and
+    corpus as lists of ids (no payloads; re-read only those), digest and
+    criteria as booleans, and as_of to pass as since next time. An empty
+    interval returns empty lists and false. Changes made before this
+    existed were never recorded, so an older since reports only later
+    changes. News, dossiers and other data about a person do not mark the
+    person; only the person record itself does.
+    """
+    from wingman.application.changes import changes_since as compute
+    from wingman.application.changes import parse_since, render_changes
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        moment = parse_since(since)
+        with Storage(config.db_path) as storage:
+            return render_changes(compute(moment, config, storage))
+    except IngestError as exc:
+        return f"changes_since failed: {exc}"
+
+
+@server.tool()
 def opportunities_list() -> str:
     """List every assessed opportunity, one line each, oldest first (#312).
 
