@@ -1711,7 +1711,9 @@ def ingest(
 @app.command()
 def assess(
     job: Path | None = typer.Argument(
-        None, help="Path to a job description in Markdown or plain text."
+        None,
+        help="Path to a job description: Markdown, plain text, or a PDF saved from the "
+        "browser when the site blocks --url.",
     ),
     url: str = typer.Option(
         "",
