@@ -31,7 +31,15 @@ _MAX_RETRY_AFTER_SECONDS = 10
 
 
 class FetchError(Exception):
-    """A public feed could not be fetched."""
+    """A public feed could not be fetched.
+
+    status is the HTTP status when the server answered with an error, so a
+    caller can tell a refusal (403, 429) from a network failure (#517).
+    """
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 # Injectable for tests; the SSRF guard below must never need live DNS in CI.
@@ -142,7 +150,7 @@ def fetch_url_final(url: str) -> tuple[bytes, str]:
             if attempt == 1 and exc.code in _RETRY_STATUSES:
                 time.sleep(_retry_delay(exc.headers))
                 continue
-            raise FetchError(f"could not fetch {url!r} ({exc})") from exc
+            raise FetchError(f"could not fetch {url!r} ({exc})", status=exc.code) from exc
         except (urllib.error.URLError, TimeoutError, OSError, InvalidURL) as exc:
             raise FetchError(f"could not fetch {url!r} ({exc})") from exc
         if len(body) > _MAX_BYTES:

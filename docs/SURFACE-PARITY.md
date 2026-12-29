@@ -36,7 +36,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `artifacts remember` | `artifacts` |  |
 | cli | `artifacts show` | `artifacts` |  |
 | cli | `artifacts stale` | `artifacts` |  |
-| cli | `assess` | `assess_job`, `assess_job_url` |  |
+| cli | `assess` | `assess_job`, `assess_job_file`, `assess_job_url` |  |
 | cli | `backup` | `backup` |  |
 | cli | `carve-off-persona` | `carve_off_persona` |  |
 | cli | `coach-persona` | `coach_persona` |  |
@@ -211,6 +211,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `answer_bank` | `answers find`, `answers list`, `answers rm`, `answers save`, `answers show` |  |
 | mcp | `artifacts` | `artifacts forget`, `artifacts list`, `artifacts remember`, `artifacts show`, `artifacts stale` |  |
 | mcp | `assess_job` | `assess` |  |
+| mcp | `assess_job_file` | `assess` |  |
 | mcp | `assess_job_url` | `assess` |  |
 | mcp | `backup` | `backup` |  |
 | mcp | `briefing` |  | Deliberately MCP overview for conversation, with no exact CLI operation; today reports release history. |

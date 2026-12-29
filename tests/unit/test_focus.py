@@ -140,6 +140,41 @@ def test_overnight_runs_targets_and_writes_digest(
     assert latest.exists() and latest.read_text(encoding="utf-8") == text
 
 
+_DATED_NEWS = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <item><title>Jane Author joins Acme as CTO</title>
+    <link>https://news.example.com/newer</link>
+    <pubDate>Mon, 21 Dec 2026 10:00:00 GMT</pubDate></item>
+  <item><title>Jane Author on evals - Podcast</title>
+    <link>https://news.example.com/older</link>
+    <pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate></item>
+</channel></rss>
+"""
+
+
+def test_the_news_action_cites_the_newest_item_with_its_date(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#549: the focus list says when the news is from, and picks the newest."""
+    import wingman.application.news as news_module
+    import wingman.application.people as people_module
+    import wingman.application.research as research_module
+
+    config = load_config()
+    monkeypatch.setattr(people_module, "fetch_url", lambda url: FEED)
+    monkeypatch.setattr(news_module, "fetch_url", lambda url: _DATED_NEWS)
+    monkeypatch.setattr(research_module, "fetch_url", lambda url: CAREERS_PAGE)
+    with Storage(config.db_path) as storage:
+        add_person("Jane Author", storage, substack_url="https://jane.substack.com", company="Acme")
+        follow_company(
+            "Acme", storage, url="https://acme.example.com", fetcher=lambda url: CAREERS_PAGE
+        )
+        report = overnight_run(config, storage)
+    text = Path(report.digest_path).read_text(encoding="utf-8")
+    assert "Skim the news snapshot for Jane Author" in text
+    assert "[Jane Author joins Acme as CTO (2026-12-21)](https://news.example.com/newer)" in text
+
+
 def test_overnight_reports_failures_without_dying(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

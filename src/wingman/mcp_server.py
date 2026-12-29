@@ -4904,6 +4904,12 @@ def assess_job_url(url: str) -> str:
     inbox as the provenance record, then assessed exactly like a pasted job
     description — verdicts cite only real profile items. Fails visibly on
     login walls and JavaScript-only pages.
+
+    When the reply says the site blocked the fetch (#517), tell the user
+    plainly, pass on the steps it gives (save the page as a PDF from their
+    own browser), and offer to remind them to do it, daily or on a cadence
+    they pick, until they have. When they send the PDF, assess it with
+    assess_job_file.
     """
     config = _ready_config()
     if config is None:
@@ -4919,6 +4925,47 @@ def assess_job_url(url: str) -> str:
                 get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config),
             )
     except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
+        return f"assess failed: {exc}"
+    return Path(report.brief_md_path).read_text(encoding="utf-8")
+
+
+@server.tool()
+def assess_job_file(content_base64: str, filename: str) -> str:
+    """Assess a job posting supplied as a file (.pdf/.md/.txt), max 10 MiB (#517).
+
+    For a posting whose site blocks assess_job_url: the user saves the page
+    as a PDF in their own browser and attaches it. Client must encode the
+    actual attachment as standard base64; never invent bytes or pass a path.
+    The file is archived to the inbox as the provenance record, then
+    assessed exactly like assess_job; its text goes to the configured
+    extraction and assessment providers, as there.
+    """
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        name, raw = decode_file(content_base64, filename, {".pdf", ".md", ".markdown", ".txt"})
+    except ValueError as exc:
+        return f"Nothing was assessed: {exc}"
+    from wingman.application.assess import _read_job
+
+    try:
+        path = archive_file(name, raw, config)
+    except OSError:
+        return "Nothing was assessed: the file could not be stored."
+    try:
+        _read_job(path)  # an unreadable file fails here, before any provider is touched
+        extract = get_provider(CapabilityClass.EXTRACT_FAST, config)
+        synthesize = get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config)
+    except (IngestError, ModelConfigError) as exc:
+        discard_upload(path)
+        return f"Nothing was assessed: {exc} The upload was not kept."
+    try:
+        with Storage(config.db_path) as storage:
+            report = assess_job_use_case(path, config, storage, extract, synthesize)
+    except IngestError as exc:
+        return f"Nothing was assessed: {exc}"
+    except (ProviderError, ProposalParseError) as exc:
         return f"assess failed: {exc}"
     return Path(report.brief_md_path).read_text(encoding="utf-8")
 
@@ -5455,8 +5502,10 @@ def people_news(name: str, seen: str = "") -> str:
         return f"No recent news found for {report.query}."
     lines = [f"News for {report.query}:"]
     lines.extend(
-        f"{number}. {title}  [{key}]"
-        for number, (title, key) in enumerate(zip(report.titles, report.keys, strict=True), 1)
+        f"{number}. {title} ({when})  [{key}]"
+        for number, (title, when, key) in enumerate(
+            zip(report.titles, report.dates, report.keys, strict=True), 1
+        )
     )
     summary = f"{report.stored} items stored"
     dropped_bits = []

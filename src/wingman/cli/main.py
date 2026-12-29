@@ -1711,7 +1711,9 @@ def ingest(
 @app.command()
 def assess(
     job: Path | None = typer.Argument(
-        None, help="Path to a job description in Markdown or plain text."
+        None,
+        help="Path to a job description: Markdown, plain text, or a PDF saved from the "
+        "browser when the site blocks --url.",
     ),
     url: str = typer.Option(
         "",
@@ -3142,8 +3144,10 @@ def people_news(
             typer.echo(f"No recent news found for {report.query}.")
         return
     typer.echo(f"News for {report.query}:")
-    for number, (title, key) in enumerate(zip(report.titles, report.keys, strict=True), 1):
-        typer.echo(f"{number}. {title}  [{key}]")
+    for number, (title, when, key) in enumerate(
+        zip(report.titles, report.dates, report.keys, strict=True), 1
+    ):
+        typer.echo(f"{number}. {title} ({when})  [{key}]")
     summary = f"{report.stored} items stored"
     dropped_bits = []
     if report.dropped:
