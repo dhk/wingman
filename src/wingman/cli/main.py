@@ -6979,6 +6979,18 @@ def _non_person_subject(kind: str, name: str, storage: Storage) -> SubjectRef | 
     return resolve_subject(subject_kind, name, storage)
 
 
+@objective_app.command("list")
+def objective_list() -> None:
+    """List every relationship objective, most quiet first (read-only, #462)."""
+    configure_logging()
+    from wingman.application.relationship import render_objective_list
+
+    config = load_config()
+    _require_workspace(config, "listed")
+    with Storage(config.db_path) as storage:
+        typer.echo(render_objective_list(storage))
+
+
 @objective_app.command("show")
 def objective_show(
     person: str = typer.Argument(..., help="The person the objective is for."),

@@ -2234,7 +2234,7 @@ def carve_off_persona(persona: str, target_dir: str) -> str:
 @server.tool()
 def relationship_objective(
     action: str,
-    person: str,
+    person: str = "",
     goal: str = "",
     thesis: str = "",
     next_move: str = "",
@@ -2249,8 +2249,10 @@ def relationship_objective(
     The interview protocol below applies unchanged.
 
     action is 'show' (the current triple), 'review' (the interview packet:
-    current triple, if any, plus the three question areas), or 'save'
-    (replace the triple with goal/thesis/next_move). This is the source of
+    current triple, if any, plus the three question areas), 'save'
+    (replace the triple with goal/thesis/next_move), or 'list' (every
+    person's objective, most quiet first, with days since the last logged
+    interaction; read-only, no name needed). This is the source of
     truth for the relationship: any proposal you make about this person
     must cite it plus evidence (their writing, logged interactions via
     relationship_log) — never a free-floating judgment about what they
@@ -2273,6 +2275,7 @@ def relationship_objective(
         load_objective,
         render_interview,
         render_objective,
+        render_objective_list,
         save_objective,
     )
     from wingman.application.subjects import (
@@ -2291,6 +2294,10 @@ def relationship_objective(
     try:
         kind = parse_kind(subject_kind)
         with Storage(config.db_path) as storage:
+            if action == "list":
+                if kind is not SubjectKind.PERSON:
+                    return "action='list' covers people's objectives only (#462)."
+                return render_objective_list(storage)
             if kind is not SubjectKind.PERSON:
                 subject = resolve_subject(kind, person, storage)
                 if action == "show":
@@ -2306,7 +2313,7 @@ def relationship_objective(
                 if action == "save":
                     view = save_subject_objective(subject, goal, thesis, next_move, storage)
                     return f"Saved.\n{render_subject_objective(view)}"
-                return f"unknown action {action!r}; use show, review, or save."
+                return f"unknown action {action!r}; use show, review, save, or list."
             if action == "show":
                 who, objective = load_objective(person, storage)
                 if objective is None:
@@ -2328,7 +2335,7 @@ def relationship_objective(
                 )
     except IngestError as exc:
         return f"relationship objective {action} failed: {exc}"
-    return f"unknown action {action!r}; use show, review, or save."
+    return f"unknown action {action!r}; use show, review, save, or list."
 
 
 @server.tool()
