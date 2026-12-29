@@ -121,7 +121,7 @@ Do not use a model for:
 - approval decisions;
 - secrets handling.
 
-Keep model aliases in configuration. Runtime routing goes through capability classes (`extract_fast`, `synthesize_balanced`, `reason_frontier`, `critic_independent`); the routing policy lives in `docs/RFC.md` (RFC-004). Support interchangeable OpenAI and Anthropic adapters.
+Keep model aliases in configuration. Runtime routing goes through capability classes (`extract_fast`, `synthesize_balanced`, `reason_frontier`, `critic_independent`); the routing policy lives in `docs/RFC.md` (RFC-004). All LLM access goes through OpenRouter by default (RFC-088); the Anthropic provider stays only as a dormant fallback for a `models.toml` that names it.
 
 Build-time model guidance lives in `docs/product/BUILD_PLAN.md`.
 

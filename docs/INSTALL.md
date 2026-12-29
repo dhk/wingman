@@ -60,7 +60,7 @@ Two optional credentials, each unlocking one capability class:
 
 | Key | Unlocks | Without it |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Model steps: resume ingestion, job assessment, POV cards, company themes, outreach briefs | Everything deterministic still works (imports, corpus, feeds, keyword search, dossiers, research diffs) |
+| `OPENROUTER_API_KEY` | Model steps: resume ingestion, job assessment, POV cards, company themes, outreach briefs, research. `wingman init` routes every model class through OpenRouter (RFC-088) | Everything deterministic still works (imports, corpus, feeds, keyword search, dossiers, research diffs) |
 | `VOYAGE_API_KEY` | Semantic similarity and embeddings at full quality | Set `provider = "hashed"` under `[models.embed_semantic]` in the workspace `models.toml` for keyless local similarity |
 
 **macOS (recommended): store them in the Keychain once** (RFC-019). Every
@@ -68,11 +68,15 @@ entrypoint — CLI, MCP server, scheduled runs — hydrates them at startup, so
 no secret ever sits in a config file, plist, or wrapper script:
 
 ```bash
-wingman keys set anthropic   # takes the exported env var, or prompts hidden
+wingman keys set openrouter  # takes the exported env var, or prompts hidden
 wingman keys set voyage
 wingman keys list            # shows each key's source, never its value
 wingman keys test            # actually calls each provider — presence isn't validity
 ```
+
+`ANTHROPIC_API_KEY` is only a dormant fallback (RFC-088): it is used by a
+workspace whose `models.toml` names `provider = "anthropic"`, never by the
+defaults `wingman init` writes.
 
 An exported environment variable always wins over the Keychain. On Linux,
 export the variables in your shell profile; that is the whole setup.
