@@ -70,6 +70,21 @@ class AssessReport(BaseModel):
 
 
 def _read_job(job_path: Path) -> str:
+    if job_path.suffix.lower() == ".pdf":
+        # A posting saved from the browser when the site blocks fetches (#517).
+        from wingman.application.resume_formats import pdf_text
+
+        try:
+            data = job_path.read_bytes()
+        except OSError as exc:
+            raise IngestError(
+                f"could not read {job_path} ({exc}). Nothing was assessed; "
+                "check the path and re-run 'wingman assess'."
+            ) from exc
+        text = pdf_text(data, job_path.name)
+        if not text.strip():
+            raise IngestError(f"{job_path} has no readable text. Nothing was assessed.")
+        return text
     try:
         text = job_path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -235,6 +250,47 @@ def _next_action(assessments: list[RequirementAssessment]) -> str:
     return "Requirements look covered — decide whether to pursue this role."
 
 
+# Statuses a job board answers with when it refuses an automated reader
+# rather than when the posting is missing (#517).
+_BLOCKED_STATUSES = frozenset({401, 403, 429, 503})
+
+# Phrases a bot-protection interstitial shows in place of the page: whole
+# phrases an interstitial uses, never a bare word like "captcha" that a real
+# posting can contain ("build CAPTCHA integrations"). Checked only on short
+# pages, so a long posting quoting one is never mistaken for a block.
+_BOT_CHECK_MARKERS = (
+    "just a moment...",
+    "attention required! | cloudflare",
+    "verify you are human",
+    "verifying you are human",
+    "checking your browser before accessing",
+    "checking if the site connection is secure",
+    "enable javascript and cookies to continue",
+)
+_BOT_CHECK_MAX_CHARS = 1500
+
+
+def _looks_like_a_bot_check(text: str) -> bool:
+    if len(text) > _BOT_CHECK_MAX_CHARS:
+        return False
+    lowered = text.lower()
+    return any(marker in lowered for marker in _BOT_CHECK_MARKERS)
+
+
+def _blocked_notice(url: str, what: str) -> str:
+    """What a blocked fetch tells the user: that it happened, and the way
+    round it that needs no automated fetch at all (#517)."""
+    from urllib.parse import urlparse
+
+    host = urlparse(url).hostname or url
+    return (
+        f"{host} blocked Wingman from reading this posting ({what}); its bot protection "
+        "turns away automated fetches. Nothing was assessed. To assess it anyway: open "
+        f"{url} in your own browser, save the page as a PDF (Print, then Save as PDF), "
+        "and assess that file: 'wingman assess <file>.pdf', or the assess_job_file tool."
+    )
+
+
 def fetch_job_posting(url: str, config: Config, fetcher: object = None) -> Path:
     """Fetch a job posting page into the inbox as assessable text (RFC-024).
 
@@ -255,6 +311,8 @@ def fetch_job_posting(url: str, config: Config, fetcher: object = None) -> Path:
         else:
             data, final_url = fetch_url_final(url)
     except FetchError as exc:
+        if exc.status in _BLOCKED_STATUSES:
+            raise IngestError(_blocked_notice(url, f"HTTP {exc.status}")) from exc
         raise IngestError(f"could not fetch the posting: {exc}. Nothing was assessed.") from exc
     # Job boards (Greenhouse observed, #97) redirect expired postings to an
     # error page with HTTP 200: the body is then the whole board index, and
@@ -266,6 +324,8 @@ def fetch_job_posting(url: str, config: Config, fetcher: object = None) -> Path:
         )
     text, _links = extract_page(data, url)
     text = text.strip()
+    if _looks_like_a_bot_check(text):
+        raise IngestError(_blocked_notice(url, "a bot check page"))
     if len(text) < 200:
         raise IngestError(
             f"{url} yielded almost no readable text ({len(text)} chars) — likely a "

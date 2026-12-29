@@ -71,6 +71,7 @@ def test_all_tools_are_registered() -> None:
         "commentary",
         "resolve_requirement",
         "assess_job",
+        "assess_job_file",
         "ingest_resume_text",
         "ingest_resume_file",
         "ingest_linkedin",
