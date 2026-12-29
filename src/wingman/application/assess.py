@@ -15,6 +15,7 @@ a requirement is judged on.
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -124,8 +125,23 @@ def _job_title(text: str, job_path: Path) -> str:
     return job_path.stem
 
 
+# fetch_job_posting names each page it archives by the moment it fetched it.
+# The name, not the source record, carries the fetch time: a re-fetch of an
+# unchanged page reuses the first record (same content hash), and writing the
+# time into the page would change the hash and break that reuse.
+_FETCHED_NAME = re.compile(r"^(\d{8}T\d{12})-job-posting\.md$")
+
+
+def _fetched_at(job_path: Path, text: str) -> datetime | None:
+    """When fetch_job_posting fetched this page, or None if it did not (#497)."""
+    match = _FETCHED_NAME.match(job_path.name)
+    if match is None or not text.lstrip().startswith("Source: https://"):
+        return None
+    return datetime.strptime(match.group(1) + "+0000", "%Y%m%dT%H%M%S%f%z")
+
+
 def _posting_details(
-    proposed: ProposedPosting | None, text: str, record: SourceRecord
+    proposed: ProposedPosting | None, text: str, fetched_at: datetime | None
 ) -> PostingDetails:
     """Keep only details found verbatim in the posting (#497).
 
@@ -143,26 +159,29 @@ def _posting_details(
 
     proposed = proposed or ProposedPosting()
     band = proposed.comp_band
-    if band is not None and band.strip():
+    if band is not None:
+        # A blank string is no answer, so verbatim() leaves it unknown.
         comp_band = verbatim(band)
     elif "comp_band" in proposed.model_fields_set:
-        # The model said, explicitly, that the posting states no pay.
+        # The model said, explicitly (comp_band: null), that no pay is stated.
         comp_band = NOT_PUBLISHED
     else:
         # No answer at all (no posting object, or no comp_band key): unknown.
         comp_band = None
-    fetched = text.lstrip().startswith("Source: https://")
     return PostingDetails(
         title=verbatim(proposed.title),
         company=verbatim(proposed.company),
         location=verbatim(proposed.location),
         comp_band=comp_band,
-        fetched_at=record.ingested_at if fetched else None,
+        fetched_at=fetched_at,
     )
 
 
 def _extract_requirements(
-    text: str, record: SourceRecord, provider: ModelProvider
+    text: str,
+    record: SourceRecord,
+    provider: ModelProvider,
+    fetched_at: datetime | None = None,
 ) -> tuple[list[Requirement], list[RejectedItem], str, PostingDetails]:
     response = provider.complete(
         ModelRequest(system=REQUIREMENTS_SYSTEM_PROMPT, prompt=build_requirements_prompt(text))
@@ -198,7 +217,7 @@ def _extract_requirements(
                 ],
             )
         )
-    posting = _posting_details(proposal.posting, text, record)
+    posting = _posting_details(proposal.posting, text, fetched_at)
     return requirements, rejected, f"{response.provider}/{response.model}", posting
 
 
@@ -338,7 +357,7 @@ def assess_job(
     title = _job_title(text, job_path)
 
     requirements, rejected, extract_model, posting = _extract_requirements(
-        text, record, extract_provider
+        text, record, extract_provider, _fetched_at(job_path, text)
     )
     if not requirements:
         raise IngestError(

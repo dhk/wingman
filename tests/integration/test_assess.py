@@ -289,7 +289,8 @@ def test_a_band_the_posting_does_not_state_is_unknown_not_invented(
         got = storage.get_opportunity(stated.opportunity_id)
     assert got is not None and got.posting is not None
     assert got.posting.comp_band == "$180,000 - $220,000"
-    assert got.posting.fetched_at is not None  # archived by a fetch
+    # A hand-saved file with a Source line was not fetched by wingman.
+    assert got.posting.fetched_at is None
 
     with Storage(workspace.db_path) as storage:
         invented = assess_job(
@@ -341,3 +342,47 @@ def test_no_answer_about_pay_is_unknown_not_not_published(workspace: Config) -> 
         second = storage.get_opportunity(keyless.opportunity_id)
     assert second is not None and second.posting is not None
     assert second.posting.comp_band is None
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_a_blank_pay_answer_is_unknown_not_not_published(workspace: Config, blank: str) -> None:
+    """Codex on #734: an empty comp_band string is no answer, unlike an
+    explicit null, so it must not be recorded as 'not published'."""
+    _, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(
+            FIXTURE / "job.md", workspace, storage, _with_posting({"comp_band": blank}), assess
+        )
+        got = storage.get_opportunity(report.opportunity_id)
+    assert got is not None and got.posting is not None
+    assert got.posting.comp_band is None
+
+
+def test_a_refetch_records_its_own_fetch_time(workspace: Config) -> None:
+    """Codex on #734: a re-fetch of an unchanged page reuses the first source
+    record, so fetched_at must come from this fetch, not the record."""
+    from datetime import datetime
+
+    from wingman.application.assess import fetch_job_posting
+
+    lines = (FIXTURE / "job.md").read_text(encoding="utf-8").splitlines()
+    page = "<html><body>" + "".join(f"<p>{line}</p>" for line in lines if line) + "</body></html>"
+    url = "https://jobs.example.com/acme/1"
+    _, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        first_path = fetch_job_posting(url, workspace, fetcher=lambda u: page.encode())
+        first = assess_job(first_path, workspace, storage, _with_posting({}), assess)
+        got_first = storage.get_opportunity(first.opportunity_id)
+        second_path = fetch_job_posting(url, workspace, fetcher=lambda u: page.encode())
+        second = assess_job(second_path, workspace, storage, _with_posting({}), assess)
+        got_second = storage.get_opportunity(second.opportunity_id)
+    assert second.source_reused is True  # same page, same source record
+    assert got_first is not None and got_first.posting is not None
+    assert got_second is not None and got_second.posting is not None
+    stamp = second_path.name.split("-", 1)[0]
+    expected = datetime.strptime(stamp + "+0000", "%Y%m%dT%H%M%S%f%z")
+    assert got_second.posting.fetched_at == expected
+    assert got_first.posting.fetched_at is not None
+    assert got_second.posting.fetched_at > got_first.posting.fetched_at
