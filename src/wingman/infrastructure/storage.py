@@ -1419,6 +1419,14 @@ class Storage:
             ) from exc
         return [(AnswerRecord.model_validate_json(payload), snippet) for payload, snippet in rows]
 
+    def _drop_seen_news(self, person_id: str) -> None:
+        """Keep the snapshot clear of acknowledged items after records combine."""
+        self._conn.execute(
+            "DELETE FROM news_items WHERE person_id = ? AND json_extract(payload, '$.url') IN"
+            " (SELECT url FROM news_seen WHERE person_id = ?)",
+            (person_id, person_id),
+        )
+
     def move_person_content(self, old_person_id: str, new_person_id: str) -> None:
         """Reassign documents and news to a new person id (RFC-029 anchor re-key)."""
         self._conn.execute(
@@ -1434,6 +1442,7 @@ class Storage:
             (new_person_id, old_person_id),
         )
         self._conn.execute("DELETE FROM news_seen WHERE person_id = ?", (old_person_id,))
+        self._drop_seen_news(new_person_id)
         self._conn.commit()
 
     def merge_person(self, keep_id: str, absorb_id: str) -> Person:
@@ -1478,6 +1487,7 @@ class Storage:
             "UPDATE OR IGNORE news_seen SET person_id = ? WHERE person_id = ?", (keep_id, absorb_id)
         )
         self._conn.execute("DELETE FROM news_seen WHERE person_id = ?", (absorb_id,))
+        self._drop_seen_news(keep_id)
         if self.get_pov_card(keep_id) is None:
             self._conn.execute(
                 "UPDATE pov_cards SET person_id = ? WHERE person_id = ?", (keep_id, absorb_id)

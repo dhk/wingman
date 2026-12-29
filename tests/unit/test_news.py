@@ -268,3 +268,20 @@ def test_people_news_tool_marks_seen_without_fetching(
     assert "Marked 1 news item(s) for Marko Klopets as seen" in result
     assert "Marko Klopets on BI - Podcast" in result
     assert "out of range" in people_news("Marko Klopets", seen="5")
+
+
+def test_a_merge_keeps_an_item_seen_on_either_record_out_of_the_snapshot(
+    workspace: Path,
+) -> None:
+    """Codex on #728: both records hold the same article, seen on one of them."""
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        keep, _ = add_person("Marko K", storage, company="Supersimple")
+        absorb, _ = add_person("Marko Klopets", storage, company="Supersimple")
+        fetch_person_news(keep, storage, fetcher=lambda url: NEWS_RSS)
+        fetch_person_news(absorb, storage, fetcher=lambda url: NEWS_RSS)
+        mark_news_seen(absorb, "1", storage)
+        storage.merge_person(keep.person_id, absorb.person_id)
+        titles = [item.title for item in storage.list_person_news(keep.person_id)]
+    assert "Supersimple raises round - TechNews" not in titles
+    assert "Marko Klopets on BI - Podcast" in titles
