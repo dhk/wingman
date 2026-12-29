@@ -389,3 +389,14 @@ def test_objectives_list_counts_from_the_newest_log_entry(workspace: Config) -> 
         assert "365 day(s) quiet" in render_objective_list(storage)
         log_interaction("Brandon Galang", "Paired on evals.", workspace, storage)
         assert "Brandon Galang: 0 day(s) quiet (last logged" in render_objective_list(storage)
+
+
+def test_objectives_list_keeps_an_objective_moved_by_a_merge(workspace: Config) -> None:
+    """Codex on #725: merge moves the person_id column, not the payload."""
+    with Storage(workspace.db_path) as storage:
+        keep, _ = add_person("Brandon G", storage)
+        absorb, _ = add_person("Brandon Galang", storage)
+        save_objective("Brandon Galang", GOAL, THESIS, NEXT_MOVE, storage)
+        storage.merge_person(keep.person_id, absorb.person_id)
+        listing = render_objective_list(storage)
+    assert "Relationship objectives (1)" in listing and "Brandon G:" in listing
