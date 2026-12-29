@@ -308,3 +308,19 @@ def test_two_marks_in_a_row_each_hit_the_item_named(workspace: Path) -> None:
         left = [news_key(item.url) for item in storage.list_person_news(person.person_id)]
         assert left == [third]
         assert news_key(marked.url) == second
+
+
+def test_people_news_lists_each_items_date(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#549: the listing says how old each item is, or that it is undated."""
+    import wingman.application.news as news_module
+    from wingman.mcp_server import people_news
+
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        add_person("Marko Klopets", storage, company="Supersimple")
+    monkeypatch.setattr(news_module, "fetch_url", lambda url: NEWS_RSS)
+    listing = people_news("Marko Klopets")
+    assert "1. Supersimple raises round - TechNews (2026-07-13)  [" in listing
+    assert "2. Marko Klopets on BI - Podcast (undated)  [" in listing

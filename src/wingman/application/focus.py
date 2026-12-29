@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field, ValidationError
 from wingman.application.ingest import IngestError
 from wingman.application.job_scoring import JOBISH_KEYWORDS as _JOBISH
 from wingman.application.job_scoring import BudgetDrop
+from wingman.application.news import news_date, ordered_news
 from wingman.application.people import match_people
 from wingman.application.pipeline import MisoReport, MisoStep, make_it_so
 from wingman.application.research import add_company_source, research_company
@@ -681,13 +682,15 @@ def _person_deep(
         if news is not None and news.status == "ok":
             news_items = storage.list_person_news(person.person_id) if person else []
             if news_items:
-                top = news_items[-1]
+                # Newest by publish date, and say which date (#549).
+                top = ordered_news(news_items)[0]
+                label = f"{top.title} ({news_date(top)})"
                 actions.append(
                     ActionItem(
                         what=f"Skim the news snapshot for {name}",
                         why=news.detail + " in the refreshed snapshot",
                         who=name,
-                        evidence=[f"[{top.title}]({top.url})" if top.url else top.title],
+                        evidence=[f"[{label}]({top.url})" if top.url else label],
                     )
                 )
         # Objective-driven tickler (RFC-037): fresh material or a stale
@@ -699,8 +702,8 @@ def _person_deep(
                 if added:
                     fresh.extend(newest_titled)
                 if news_items:
-                    top = news_items[-1]
-                    fresh.append(f"news: {top.title}")
+                    top = ordered_news(news_items)[0]
+                    fresh.append(f"news: {top.title} ({news_date(top)})")
                 stale_days = (datetime.now(UTC) - objective.updated_at).days
                 if fresh or stale_days >= TICKLER_STALE_DAYS:
                     actions.append(_relationship_tickler(person, objective, fresh))
