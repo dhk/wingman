@@ -346,5 +346,6 @@ def test_people_brief_footer_cites_relationship_context(workspace: Config) -> No
         )
     result = people_brief(name="Brandon Galang")
     assert "stored brief" in result
+    assert "Warmth: cold (0)" in result  # #599: the same deterministic score
     assert GOAL in result and THESIS in result and LOG_NOTE in result
     assert "cite this, don't invent" in result
