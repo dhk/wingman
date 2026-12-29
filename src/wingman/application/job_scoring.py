@@ -35,7 +35,7 @@ from wingman.providers.embeddings import EmbeddingError, EmbeddingProvider
 _logger = get_logger("application.job_scoring")
 
 CRITERIA_FILENAME = "job-criteria.md"
-JUDGE_PROMPT_VERSION = "job-judge-v2"
+JUDGE_PROMPT_VERSION = "job-judge-v3"
 # Recall and judge budgets per company per overnight run: enough to cover a
 # normal careers-page diff, small enough that a bulk repost can't burn the
 # night's tokens. Overflow is reported, never silent (RFC-031 discipline),
@@ -303,6 +303,12 @@ JUDGE_SYSTEM_PROMPT = (
     '"hard_filter_failed": string (the criteria clause this posting violates, or "" if none), '
     '"hard_filter_quote": string (copied EXACTLY from the posting: the words that violate '
     'that clause, or "" if none), '
+    '"hard_filter_pay": null, or for a numeric pay limit {"floor": number (the limit in the '
+    'criteria clause, whole units), "floor_currency": ISO code or null, "floor_period": '
+    '"hour"|"month"|"year" or null, "posted_min": number or null, "posted_max": number or '
+    "null (the figures the QUOTE states for the pay component the clause limits; base "
+    'salary is not equity or bonus), "currency": ISO code or null, "period": '
+    '"hour"|"month"|"year" or null}, '
     f'"reasons": array of at most {_MAX_REASONS} short strings, each naming the criteria clause '
     "it applies, "
     f'"quotes": array of at most {_MAX_QUOTES} strings copied EXACTLY from the posting text '
@@ -313,6 +319,9 @@ JUDGE_SYSTEM_PROMPT = (
     "the range most favourable to the person: for a pay floor, the TOP of the range. A wide "
     "range means the level is still open, not that the offer will land low. If the posting "
     "does not state enough to decide a hard filter, it is not violated: say so in a reason. "
+    "For a pay limit, quote the whole published figure or range, and give a currency or "
+    "period only when the text states it or plainly implies it (a six-figure salary is per "
+    'year); a bare "$" for a role outside the US is not USD: use null when unsure. '
     "Never invent quotes."
 )
 
@@ -325,12 +334,30 @@ def build_judge_prompt(criteria: str, posting: str) -> str:
     )
 
 
+class _HardFilterPay(BaseModel):
+    """The judge's structured reading of a numeric pay limit (#717).
+
+    Every figure is checked against the words the judge quoted, and the
+    floor against the clause; currencies and periods are compared only when
+    both sides state one. Nothing here is parsed out of free text.
+    """
+
+    floor: float | None = None
+    floor_currency: str | None = None
+    floor_period: str | None = None
+    posted_min: float | None = None
+    posted_max: float | None = None
+    currency: str | None = None
+    period: str | None = None
+
+
 class _Judgment(BaseModel):
     title: str = ""
     score: int = 0
     wants_score: int | None = None
     hard_filter_failed: str = ""
     hard_filter_quote: str = ""
+    hard_filter_pay: _HardFilterPay | None = None
     reasons: list[str] = Field(default_factory=list)
     quotes: list[str] = Field(default_factory=list)
 
@@ -372,7 +399,9 @@ def judge_posting(
     quote = judgment.hard_filter_quote.strip()
     score = judgment.score
     if hard_filter:
-        overturned = _unsupported_hard_filter(hard_filter, quote, posting, criteria)
+        overturned = _unsupported_hard_filter(
+            hard_filter, quote, posting, criteria, judgment.hard_filter_pay
+        )
         if overturned:
             reasons.append(overturned)
             hard_filter = ""
@@ -399,161 +428,67 @@ def judge_posting(
 # what the posting states (#544). These words mark a reading of the posting,
 # not a statement in it.
 _GUESS_WORDS = re.compile(
-    r"\b(likely|unlikely|probably|presumably|expected to|suggests?|implies|"
-    r"would (?:probably|likely)|is (?:probably|likely))\b",
+    r"\b(likely|unlikely|probably|presumably|expected to|suggests?|implies|may|could|"
+    r"appears?|would (?:probably|likely)|is (?:probably|likely))\b",
     re.IGNORECASE,
 )
-_PERIODS = (
-    ("hour", re.compile(r"(?:\bper hour\b|/\s?h(?:ou)?r\b|\bhourly\b|\ban hour\b)", re.IGNORECASE)),
-    (
-        "month",
-        re.compile(r"(?:\bper month\b|/\s?mo(?:nth)?\b|\bmonthly\b|\ba month\b)", re.IGNORECASE),
-    ),
-    (
-        "year",
-        re.compile(
-            r"(?:\bper (?:year|annum)\b|/\s?y(?:ea)?r\b|\bannual(?:ly)?\b|\ba year\b)",
-            re.IGNORECASE,
-        ),
-    ),
-)
-
-
-def _pay_period(text: str, amounts: list[float]) -> str | None:
-    """The pay period `text` states, or one its figures plainly imply.
-
-    Stated words win. Otherwise only unmistakable magnitudes count: a
-    five- or six-figure number is a salary, a two-digit one an hourly rate.
-    Anything else is unknown, and an unknown period is never compared.
-    """
-    stated = {name for name, pattern in _PERIODS if pattern.search(text)}
-    if len(stated) == 1:
-        return stated.pop()
-    if stated or not amounts:
-        return None
-    if min(amounts) >= 20_000:
-        return "year"
-    if max(amounts) < 1_000:
-        return "hour"
-    return None
-
-
 _PAY_WORDS = re.compile(r"\b(salary|base|pay|comp|compensation|wage|ote)\b", re.IGNORECASE)
 _FLOOR_WORDS = re.compile(
     r"\b(below|under|less than|lower than|beneath|minimum|floor|at least)\b", re.IGNORECASE
 )
-_NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?"
-# A currency is a symbol or an ISO code ("USD 180,000"); codes map to the
-# symbol they share where one exists, so "$" and "USD" compare as one.
-_CURRENCY = r"(?:[$£€]|\b(?:USD|GBP|EUR|CAD|AUD)\b)"
-_CURRENCY_SYMBOL = {"USD": "$", "GBP": "£", "EUR": "€"}
-_MONEY = re.compile(rf"{_CURRENCY}\s?{_NUMBER}\b")
-# A range's upper end may share the lower end's currency symbol and scale:
-# "$190,000–230,000" and "$190-230k" are both one range (#544 review).
-_RANGE = re.compile(
-    rf"{_CURRENCY}\s?{_NUMBER}\s*(?:-|–|—|to)\s*{_CURRENCY}?\s?{_NUMBER}\b", re.IGNORECASE
+# Any written number, with an optional k/m: only used to check that a figure
+# the judge reports appears in the words it quoted, never to read pay (#717).
+_FIGURE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s?([kKmM])?\b")
+# Words too common to show that a quote is about a clause.
+_STOPWORDS = frozenset(
+    "the and for with that this from are was were will you your our not any all only role "  # noqa: SIM905
+    "roles job jobs must have has can per who which what when where into within than then "
+    "also been being more most such very".split()
 )
 
 
-def _currencies(text: str) -> set[str]:
-    return {_CURRENCY_SYMBOL.get(found, found) for found in re.findall(_CURRENCY, text)}
+def _figures(text: str) -> list[float]:
+    values = []
+    for number, scale in _FIGURE.findall(text):
+        value = float(number.replace(",", ""))
+        values.append(value * {"k": 1e3, "m": 1e6}.get(scale.lower(), 1.0))
+    return values
 
 
-def _scaled(number: str, scale: str) -> float:
-    value = float(number.replace(",", ""))
-    if scale.lower() == "k":
-        return value * 1_000
-    if scale.lower() == "m":
-        return value * 1_000_000
-    return value
-
-
-def _amounts(text: str) -> list[float]:
-    """Currency figures in `text`, in whole units ($225k and $225,000 alike)."""
-    return [_scaled(number, scale) for number, scale in _MONEY.findall(text)]
-
-
-def _ranges(text: str) -> list[tuple[float, float]]:
-    """Published ranges in `text`.
-
-    An abbreviated end borrows the other end's scale ("$190-230k"), but a
-    number already written out in full keeps its value ("$190k–$230,000").
-    """
-    return [_range_bounds(match) for match in _RANGE.finditer(text)]
-
-
-def _range_bounds(match: re.Match[str]) -> tuple[float, float]:
-    low, low_scale, high, high_scale = match.groups(default="")
-    return (
-        _scaled(low, low_scale or (high_scale if _abbreviated(low) else "")),
-        _scaled(high, high_scale or (low_scale if _abbreviated(high) else "")),
+def _figure_in(value: float, text: str) -> bool:
+    """`value` is written in `text`, in full, abbreviated ("230k") or as the
+    bare end of an abbreviated range ("190" of "$190-230k")."""
+    return any(
+        abs(written * scale - value) < 0.5
+        for written in _figures(text)
+        for scale in (1.0, 1e3, 1e6)
     )
 
 
-def _abbreviated(number: str) -> bool:
-    """A bare number under 1,000, as in "190" of "$190-230k"."""
-    return float(number.replace(",", "")) < 1_000
+def _content_words(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text.lower())
+    return {word[:5] for word in words if len(word) >= 3 and word not in _STOPWORDS}
 
 
-def _published_top(quote: str, folded_posting: str) -> float | None:
-    """The highest pay figure the posting publishes for what the judge quoted.
-
-    Only an unambiguous quote is read: one or more ranges (pay zones) and
-    nothing else, or a single figure. A single figure that is the low or
-    high end of a range in the posting counts at that range's top, so a
-    judge quoting "$190,000" from "$190,000–230,000" is still filtering on
-    a range. A quote that mixes other figures ("$180,000 base plus $300,000
-    equity") returns None: which figure is the one the clause limits is not
-    something to guess, so the verdict is left to stand.
-    """
-    ranges = _ranges(quote)
-    loose = _amounts(_RANGE.sub(" ", quote))
-    if ranges and not loose:
-        return max(high for _, high in ranges)
-    if ranges or len(loose) != 1:
-        return None
-    figure = loose[0]
-    tops = [figure]
-    # Only the range the quoted words sit inside counts, so a figure that
-    # happens to match another range's endpoint elsewhere (another country's
-    # band, another currency) is never borrowed (#544 review).
-    start = folded_posting.find(fold_whitespace(quote))
-    end = start + len(fold_whitespace(quote))
-    for match in _RANGE.finditer(folded_posting):
-        if match.start() < end and match.end() > start:
-            low, high = _range_bounds(match)
-            if figure in (low, high):
-                tops.append(max(low, high))
-    return max(tops)
+def _clause_context(clause: str, criteria: str) -> str:
+    """The clause plus every criteria line that contains it, so the quote can
+    match the person's fuller wording ("Remote only (no hybrid)")."""
+    folded = fold_whitespace(clause).lower()
+    lines = [line for line in criteria.splitlines() if folded and folded in line.lower()]
+    return " ".join([clause, *lines])
 
 
-def _widen_to_ranges(quote: str, folded_posting: str) -> str:
-    """The quote, widened to any published range it sits inside or overlaps.
-
-    A judge quoting "$190" out of "$190-230k" quoted part of a range; read on
-    its own, "$190" would look like an hourly rate. Widening first lets the
-    period, the currency and the range's top all be read from what the
-    posting actually publishes (#544 review).
-    """
-    folded = fold_whitespace(quote)
-    start = folded_posting.find(folded)
-    if start < 0:
-        return quote
-    end = start + len(folded)
-    for match in _RANGE.finditer(folded_posting):
-        if match.start() < end and match.end() > start:
-            start, end = min(start, match.start()), max(end, match.end())
-    return folded_posting[start:end]
-
-
-def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: str) -> str:
+def _unsupported_hard_filter(
+    clause: str, quote: str, posting: str, criteria: str, pay: _HardFilterPay | None = None
+) -> str:
     """Why this hard-filter verdict cannot stand, or "" when it rests on the posting.
 
-    Deterministic checks on the judge's verdict (#544): it must quote the
-    posting verbatim, must not be a guess, and a pay floor must not fire
-    when the posting publishes a figure at or above the floor (for a range,
-    its top). An overturned verdict keeps the posting visible, with this
-    reason attached, rather than removing it silently.
+    Deterministic checks on the judge's verdict (#544, #717): it must quote
+    the posting verbatim, must not be a guess, must quote words that bear on
+    the clause, and a pay floor must not fire when the judge's own figures,
+    found in its quote, put the posting's top at or above the floor in the
+    same currency and period. An overturned verdict keeps the posting
+    visible, with this reason attached, rather than removing it silently.
     """
     folded_posting = fold_whitespace(posting)
     kept = f"Hard filter not applied ({clause}): "
@@ -565,40 +500,38 @@ def _unsupported_hard_filter(clause: str, quote: str, posting: str, criteria: st
     stated = (criteria + " " + quote).lower()
     if guess and guess.group(0).lower() not in stated:
         return kept + "it rests on a guess about the posting, not on what it states."
-    floor = _amounts(clause)
-    # Only a numeric pay limit needs a figure: "no commission-only roles" is
-    # proved by words, and keeps the verbatim-quote check above (#544 review).
-    if floor and _PAY_WORDS.search(clause):
-        quote = _widen_to_ranges(quote, folded_posting)
-        quoted = _amounts(quote)
-        if not quoted:
-            if re.search(r"\d", quote):
-                # A figure this parser can't read is not missing evidence:
-                # the verdict stands rather than clearing on a parse gap.
-                return ""
-            return kept + "the quoted words contain no pay figure to filter on."
-        clause_period = _pay_period(clause, floor)
-        figures = [value for pair in _ranges(quote) for value in pair]
-        quote_period = _pay_period(quote, figures + _amounts(_RANGE.sub(" ", quote)))
-        # Pay in different (or unknown) periods is never compared: an hourly
-        # floor against an annual salary would clear the filter wrongly.
-        # Nor is pay in different currencies: there is no conversion here.
-        currencies = _currencies(clause) | _currencies(quote)
-        comparable = (
-            clause_period is not None and clause_period == quote_period and len(currencies) == 1
+    numeric_pay = bool(_PAY_WORDS.search(clause)) and bool(_figures(clause))
+    if not numeric_pay:
+        # A real quote that says nothing about the clause doesn't prove it
+        # (#717): the words must share at least one term with the clause.
+        if not _content_words(quote) & _content_words(_clause_context(clause, criteria)):
+            return (
+                kept + "the quoted words don't mention what the clause is about. Check it yourself."
+            )
+        return ""
+    if not _figures(quote):
+        return kept + "the quoted words contain no pay figure to filter on."
+    if pay is None or pay.floor is None or not _FLOOR_WORDS.search(clause):
+        return ""
+    top = pay.posted_max if pay.posted_max is not None else pay.posted_min
+    currency = (pay.currency or "").strip().upper()
+    comparable = (
+        top is not None
+        and _figure_in(pay.floor, clause)
+        and _figure_in(top, quote)
+        # A currency or period either side leaves unstated is never assumed:
+        # "$" alone can be USD or CAD, and an hourly floor is not an annual one.
+        and bool(currency)
+        and currency == (pay.floor_currency or "").strip().upper()
+        and bool(pay.period)
+        and (pay.period or "").strip().lower() == (pay.floor_period or "").strip().lower()
+    )
+    if comparable and top is not None and top >= pay.floor:
+        return (
+            kept + f"the posting publishes {currency} {top:,.0f}, at or above "
+            f"{currency} {pay.floor:,.0f}. A wide band leaves the level open."
         )
-        if comparable and _FLOOR_WORDS.search(clause):
-            top, minimum = _published_top(quote, folded_posting), max(floor)
-            if top is not None and top >= minimum:
-                return (
-                    kept + f"the posting publishes {_money(top, *currencies)}, at or above "
-                    f"{_money(minimum, *currencies)}. A wide band leaves the level open."
-                )
     return ""
-
-
-def _money(value: float, symbol: str = "$") -> str:
-    return f"{symbol}{value:,.0f}"
 
 
 def rank_candidates(
