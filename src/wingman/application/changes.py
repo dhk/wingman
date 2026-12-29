@@ -9,11 +9,12 @@ the caller re-reads just what moved.
 Where the facts come from:
 
 - opportunities, people, corpus: ``change_marks``, stamped by the storage
-  method that writes the record, in the same transaction. A re-assessment
-  or a stage change marks the opportunity; adding, updating, merging or
-  deleting a person marks that person (a deleted id simply no longer
-  reads back). Only the record itself counts: news or a dossier about a
-  person does not mark the person.
+  method that writes the record, in the same transaction. A
+  re-assessment, a stage change or a newly composed pack marks the
+  opportunity; adding, updating, merging or deleting a person marks that
+  person (a deleted id simply no longer reads back). Only the record
+  itself counts: news or a dossier about a person does not mark the
+  person.
 - digest: true when an overnight run wrote a newer digest file, or a
   triage verdict (mute, snooze, done, undo) changed, since either changes
   what the digest read shows.

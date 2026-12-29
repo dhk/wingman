@@ -943,6 +943,9 @@ class Storage:
             " ON CONFLICT(opportunity_id, path) DO UPDATE SET composed_at = excluded.composed_at",
             (opportunity_id, path, composed_at.isoformat()),
         )
+        # A new pack changes the opportunity's row ("pack composed"), so a
+        # changes_since caller must re-read it (#738).
+        self._mark_changed("opportunity", opportunity_id)
         self._conn.commit()
 
     def list_opportunity_pack_paths(self, opportunity_id: str) -> list[str]:

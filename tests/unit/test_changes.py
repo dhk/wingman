@@ -191,3 +191,17 @@ def test_an_expired_snooze_flags_the_digest(workspace: Config) -> None:
         changes = changes_since(datetime.now(UTC) - timedelta(days=1), workspace, storage)
         assert storage.list_action_verdicts() == []
     assert changes.digest is True
+
+
+def test_composing_a_pack_marks_its_opportunity(workspace: Config) -> None:
+    """#738: a new pack changes what the opportunity's row shows."""
+    from wingman.application.pack import build_application_pack
+
+    with Storage(workspace.db_path) as storage:
+        packed = _opportunity("Staff MLE", "r1")
+        storage.save_opportunity(packed)
+        storage.save_opportunity(_opportunity("Head of Data", "r2"))
+        cursor = _mark(storage, workspace)
+        build_application_pack("staff mle", workspace, storage)
+        changes = changes_since(cursor, workspace, storage)
+    assert changes.opportunities == [packed.opportunity_id]
