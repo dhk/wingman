@@ -56,8 +56,19 @@ class ProposedRequirement(BaseModel):
     quotes: list[str] = Field(min_length=1)
 
 
+class ProposedPosting(BaseModel):
+    """Posting details the extraction model read off the page (#497); each is
+    checked verbatim against the posting before it is kept."""
+
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    comp_band: str | None = None
+
+
 class RequirementsProposal(BaseModel):
     requirements: list[ProposedRequirement]
+    posting: ProposedPosting | None = None
 
 
 class ProposedAssessment(BaseModel):

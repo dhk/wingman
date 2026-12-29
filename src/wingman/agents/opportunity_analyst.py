@@ -19,7 +19,7 @@ from wingman.domain.extraction import AssessmentProposal, RequirementsProposal
 from wingman.domain.opportunity import Requirement
 from wingman.domain.profile import ProfileItem
 
-REQUIREMENTS_PROMPT_VERSION = "requirement_extraction_v1"
+REQUIREMENTS_PROMPT_VERSION = "requirement_extraction_v2"
 ASSESSMENT_PROMPT_VERSION = "fit_assessment_v1"
 
 REQUIREMENTS_SYSTEM_PROMPT = (
