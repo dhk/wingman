@@ -11,6 +11,7 @@ nothing else about the workspace leaves the machine.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -99,7 +100,57 @@ class NewsReport(BaseModel):
     stored: int
     dropped: int = 0
     dropped_stale: int = 0
+    dropped_seen: int = 0
     titles: list[str] = Field(default_factory=list)
+    keys: list[str] = Field(default_factory=list)
+
+
+def ordered_news(items: list[NewsItem]) -> list[NewsItem]:
+    """Newest first, undated last: the order people_news lists them in."""
+    return sorted(
+        items,
+        key=lambda item: (
+            item.published_at is not None,
+            item.published_at.timestamp() if item.published_at else 0.0,
+        ),
+        reverse=True,
+    )
+
+
+def news_key(url: str) -> str:
+    """A short id for one article, stable across fetches: the same URL always
+    gets the same key, so a mark can only ever hit the article it names."""
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:8]
+
+
+def mark_news_seen(person: Person, which: str, storage: Storage) -> list[NewsItem]:
+    """Acknowledge stored news items by the keys people_news printed ('a1b2c3d4,…')
+    or 'all' (#549).
+
+    Keys come from the article URL, so marking one item never changes what
+    another key means. An acknowledged item leaves the stored snapshot and is
+    skipped by every later fetch, so it no longer resurfaces.
+    """
+    stored = ordered_news(storage.list_person_news(person.person_id))
+    if not stored:
+        raise IngestError(f"no stored news for {person.name}; fetch it first.")
+    wanted = which.strip().lower()
+    if wanted == "all":
+        chosen = stored
+    else:
+        keys = [part for part in re.split(r"[\s,]+", wanted) if part]
+        by_key = {news_key(item.url): item for item in stored}
+        unknown = [key for key in keys if key not in by_key]
+        if not keys or unknown:
+            raise IngestError(
+                f"no stored news item for {person.name} has key "
+                f"{', '.join(unknown) or 'none given'}; use the keys people_news printed, "
+                "or 'all'. Nothing was marked."
+            )
+        chosen = [by_key[key] for key in dict.fromkeys(keys)]
+    storage.mark_news_seen(person.person_id, [item.url for item in chosen])
+    _logger.info("news seen person=%s marked=%d", person.name, len(chosen))
+    return chosen
 
 
 def build_news_query(person: Person) -> str:
@@ -133,13 +184,18 @@ def fetch_person_news(
     except FetchError as exc:
         raise IngestError(f"news fetch failed: {exc}. The stored snapshot was kept.") from exc
     entries = _parse_feed_items(data, url)
+    seen = storage.seen_news_urls(person.person_id)
     kept: list[NewsItem] = []
     dropped = 0
     dropped_stale = 0
+    dropped_seen = 0
     for entry in entries:
         title = entry["title"].strip()
         link = entry["link"].strip()
         if not title or not link.startswith("https://"):
+            continue
+        if link in seen:
+            dropped_seen += 1
             continue
         if not _title_is_relevant(title, person):
             dropped += 1
@@ -157,14 +213,7 @@ def fetch_person_news(
             )
         )
     # newest first, undated last, then cap — a briefing wants recency
-    kept.sort(
-        key=lambda item: (
-            item.published_at is not None,
-            item.published_at.timestamp() if item.published_at else 0.0,
-        ),
-        reverse=True,
-    )
-    items = kept[:NEWS_LIMIT]
+    items = ordered_news(kept)[:NEWS_LIMIT]
     storage.replace_person_news(person.person_id, items)
     _logger.info(
         "news person=%s query=%s stored=%d dropped=%d dropped_stale=%d",
@@ -180,5 +229,7 @@ def fetch_person_news(
         stored=len(items),
         dropped=dropped,
         dropped_stale=dropped_stale,
+        dropped_seen=dropped_seen,
         titles=[item.title for item in items],
+        keys=[news_key(item.url) for item in items],
     )

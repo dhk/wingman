@@ -5407,15 +5407,21 @@ def company_score_board(name: str) -> str:
 
 
 @server.tool()
-def people_news(name: str) -> str:
+def people_news(name: str, seen: str = "") -> str:
     """Fetch and store recent news mentioning a person or their company.
 
     One read-only GET of Google News's public RSS search (RFC-009 shape).
     The query — their name and company — is sent to the news provider; that
     is the entire egress. Replaces the stored snapshot shown in the person
     export's News quadrant.
+
+    seen acknowledges stored items instead of fetching (#549): pass the
+    bracketed keys this tool printed ('a1b2c3d4,e5f6a7b8') or 'all'. Keys
+    come from each article's URL, so they don't shift as items are marked.
+    An acknowledged item leaves the snapshot and is skipped by every later
+    fetch, so it never comes back. Mark only items the user said they've seen.
     """
-    from wingman.application.news import STALE_AFTER_DAYS, fetch_person_news
+    from wingman.application.news import STALE_AFTER_DAYS, fetch_person_news, mark_news_seen
 
     config = _ready_config()
     if config is None:
@@ -5424,27 +5430,42 @@ def people_news(name: str) -> str:
         found = _find_person(storage, name)
         if isinstance(found, str):
             return found
+        if seen.strip():
+            try:
+                marked = mark_news_seen(found, seen, storage)
+            except IngestError as exc:
+                return f"people news failed: {exc}"
+            return f"Marked {len(marked)} news item(s) for {found.name} as seen:\n" + "\n".join(
+                f"- {item.title}" for item in marked
+            )
         try:
             report = fetch_person_news(found, storage)
         except IngestError as exc:
             return f"people news failed: {exc}"
     if not report.titles:
-        if report.dropped or report.dropped_stale:
+        if report.dropped or report.dropped_stale or report.dropped_seen:
             reasons = []
             if report.dropped:
                 reasons.append(f"{report.dropped} low-relevance")
             if report.dropped_stale:
                 reasons.append(f"{report.dropped_stale} too old (>{STALE_AFTER_DAYS}d)")
+            if report.dropped_seen:
+                reasons.append(f"{report.dropped_seen} already seen")
             return f"{' and '.join(reasons)} for {report.query}; nothing stored."
         return f"No recent news found for {report.query}."
     lines = [f"News for {report.query}:"]
-    lines.extend(f"{number}. {title}" for number, title in enumerate(report.titles, start=1))
+    lines.extend(
+        f"{number}. {title}  [{key}]"
+        for number, (title, key) in enumerate(zip(report.titles, report.keys, strict=True), 1)
+    )
     summary = f"{report.stored} items stored"
     dropped_bits = []
     if report.dropped:
         dropped_bits.append(f"{report.dropped} low-relevance")
     if report.dropped_stale:
         dropped_bits.append(f"{report.dropped_stale} too old")
+    if report.dropped_seen:
+        dropped_bits.append(f"{report.dropped_seen} already seen")
     if dropped_bits:
         summary += f", {' and '.join(dropped_bits)} dropped"
     lines.append(summary + ".")
