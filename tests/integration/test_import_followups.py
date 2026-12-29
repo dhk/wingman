@@ -249,3 +249,22 @@ def test_corpus_duplicate_restores_a_missing_stored_copy(workspace):
     assert "Duplicates skipped: 1" in mcp.corpus_add(payload(raw), "essay.md")
     assert list(workspace.inbox_dir.iterdir()) == [stored]
     assert stored.read_bytes() == raw
+
+
+def test_corpus_duplicate_never_rebuilds_a_binary_original(workspace):
+    """#719 review: a resume record hashes extracted text, so a missing .pdf
+    original must not be rewritten with that text."""
+    from wingman.domain import SourceRecord
+
+    raw = "# Essay\nSynthetic prose."
+    missing = workspace.inbox_dir / "20260101T000000-resume.pdf"
+    with Storage(workspace.db_path) as storage:
+        storage.add_source_record(
+            SourceRecord(
+                source_type="resume",
+                source_locator=str(missing.relative_to(workspace.data_dir)),
+                content_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+            )
+        )
+    assert "Added: 1" in mcp.corpus_add(payload(raw.encode("utf-8")), "essay.md")
+    assert not missing.exists()

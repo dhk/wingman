@@ -217,11 +217,17 @@ def _restore_missing_copy(record: SourceRecord, raw: str, config: Config) -> Non
     Reuse is keyed on the content hash, so these bytes are the record's own
     content. Source records are immutable (DESIGN.md), so the file goes back
     at the record's own locator rather than the record being repointed; a
-    locator outside this workspace's inbox is never written.
+    locator outside this workspace's inbox, or of a binary format, is never
+    written.
     """
     locator = Path(record.source_locator)
     original = (locator if locator.is_absolute() else config.data_dir / locator).resolve()
     if original.is_file() or not original.is_relative_to(config.inbox_dir.resolve()):
+        return
+    # A resume record hashes its EXTRACTED text, so a PDF or DOCX record can
+    # share this hash; its original is not these bytes. Only a text locator
+    # can be rebuilt from text (#719 review).
+    if original.suffix.lower() not in SUPPORTED_SUFFIXES:
         return
     original.parent.mkdir(parents=True, exist_ok=True)
     original.write_text(raw, encoding="utf-8")
