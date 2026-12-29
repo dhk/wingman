@@ -597,44 +597,83 @@ def test_full_board_does_not_fetch_paused_snapshot_links(workspace: Config) -> N
 
 PAY_CRITERIA = "## Hard filters\n- Base salary below $225,000\n\n## Wants\n- Staff level\n"
 PAY_FLOOR = "Base salary below $225,000"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/job_scoring"
 
 
 def _paid(band: str) -> str:
     return POSTING + f"\n\nThe base salary range for this role is {band} per year."
 
 
-def _pay_verdict(posting: str, quote: str, clause: str = PAY_FLOOR) -> object:
+def _pay(**fields: object) -> dict[str, object]:
+    """The judge's structured pay reading (#717): a USD annual floor of $225,000
+    against a USD annual posted figure, unless a test says otherwise."""
+    base: dict[str, object] = {
+        "floor": 225000,
+        "floor_currency": "USD",
+        "floor_period": "year",
+        "posted_min": None,
+        "posted_max": None,
+        "currency": "USD",
+        "period": "year",
+    }
+    base.update(fields)
+    return base
+
+
+def _pay_verdict(
+    posting: str, quote: str, clause: str = PAY_FLOOR, pay: dict[str, object] | None = None
+) -> object:
     return judge_posting(
         posting,
         PAY_CRITERIA,
-        RecordedProvider(_judgment(hard_filter_failed=clause, hard_filter_quote=quote, score=0)),
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed=clause,
+                hard_filter_quote=quote,
+                hard_filter_pay=pay,
+                score=0,
+                wants_score=70,
+            )
+        ),
     )
 
 
+def test_544s_zoned_band_is_never_filtered_on_its_low_end() -> None:
+    """#544's Block posting ($142,600 to $257,600 across four zones), as a fixture."""
+    case = FIXTURES / "case_001_zoned_pay_band"
+    opening = judge_posting(
+        (case / "posting.txt").read_text(),
+        (case / "criteria.md").read_text(),
+        RecordedProvider.from_file(case / "response.json"),
+    )
+    assert not opening.filtered
+    assert opening.score == 78  # ranked on the wants, not the filter's forced zero
+    assert any("USD 257,600, at or above USD 225,000" in r for r in opening.reasons)
+
+
 @pytest.mark.parametrize(
-    ("band", "quote"),
+    ("band", "low", "high"),
     [
-        ("$142,600 - $257,600", "$142,600 - $257,600"),  # #544's Block posting
-        ("$190,000 – $230,000", "$190,000"),  # the judge quoted only the low end
-        ("$200k to $240k", "$200k to $240k"),
-        ("$190,000–230,000", "$190,000–230,000"),  # one currency symbol for both ends
-        ("$190,000–230,000", "$190,000"),
-        ("$190-230k", "$190-230k"),  # one scale for both ends
-        ("$190-230k", "$190"),  # Codex on #715: an abbreviated end quoted alone
+        ("$190,000 – $230,000", 190000, 230000),
+        ("$200k to $240k", 200000, 240000),
+        ("$190,000–230,000", 190000, 230000),  # one currency symbol for both ends
+        ("$190-230k", 190000, 230000),  # one scale for both ends
+        ("USD 180,000–240,000", 180000, 240000),  # a currency code
     ],
 )
-def test_a_range_whose_top_reaches_the_floor_is_never_filtered(band: str, quote: str) -> None:
-    opening = _pay_verdict(_paid(band), quote)
+def test_a_range_whose_top_reaches_the_floor_is_never_filtered(
+    band: str, low: int, high: int
+) -> None:
+    opening = _pay_verdict(_paid(band), band, pay=_pay(posted_min=low, posted_max=high))
     assert not opening.filtered
-    assert any("Hard filter not applied" in reason for reason in opening.reasons)
     assert any("A wide band leaves the level open" in reason for reason in opening.reasons)
 
 
 def test_a_range_wholly_below_the_floor_is_filtered_citing_its_figure() -> None:
-    opening = _pay_verdict(_paid("$150,000 - $180,000"), "$150,000 - $180,000")
+    band = "$150,000 - $180,000"
+    opening = _pay_verdict(_paid(band), band, pay=_pay(posted_min=150000, posted_max=180000))
     assert opening.filtered
-    assert "$150,000 - $180,000" in opening.hard_filter_failed
-    assert "$150,000 - $180,000" in _paid("$150,000 - $180,000")  # verbatim in the posting
+    assert band in opening.hard_filter_failed
 
 
 @pytest.mark.parametrize(
@@ -654,6 +693,23 @@ def test_an_unsupported_hard_filter_keeps_the_posting_visible(
     assert any(why in reason for reason in opening.reasons)
 
 
+@pytest.mark.parametrize("word", ["may", "could", "appears"])
+def test_may_could_and_appears_are_guesses(word: str) -> None:
+    """#717: three hedges the first guess list missed."""
+    clause = f"Role {word} require weekly travel"
+    opening = judge_posting(
+        POSTING + " You will visit customers.",
+        "## Hard filters\n- No weekly travel\n",
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed=clause, hard_filter_quote="You will visit customers.", score=0
+            )
+        ),
+    )
+    assert not opening.filtered
+    assert any("guess" in reason for reason in opening.reasons)
+
+
 def test_a_guess_word_the_criteria_themselves_use_is_not_a_guess() -> None:
     criteria = "## Hard filters\n- Roles likely to need weekly travel\n"
     opening = judge_posting(
@@ -670,13 +726,26 @@ def test_a_guess_word_the_criteria_themselves_use_is_not_a_guess() -> None:
     assert opening.filtered
 
 
+def test_a_requirement_the_posting_states_is_not_a_guess() -> None:
+    """Codex on #715: "expected to" quoted from the posting is the employer's words."""
+    quote = "You are expected to travel weekly."
+    opening = judge_posting(
+        POSTING + " " + quote,
+        "## Hard filters\n- No weekly travel\n",
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed="Expected to travel weekly", hard_filter_quote=quote, score=0
+            )
+        ),
+    )
+    assert opening.filtered
+
+
 def test_a_qualitative_pay_filter_needs_no_figure() -> None:
     """Codex on #715: "no commission-only" is proved by words, not a number."""
-    criteria = "## Hard filters\n- No commission-only compensation\n"
-    posting = POSTING + " This is a commission-only role."
     opening = judge_posting(
-        posting,
-        criteria,
+        POSTING + " This is a commission-only role.",
+        "## Hard filters\n- No commission-only compensation\n",
         RecordedProvider(
             _judgment(
                 hard_filter_failed="No commission-only compensation",
@@ -688,87 +757,117 @@ def test_a_qualitative_pay_filter_needs_no_figure() -> None:
     assert opening.filtered
 
 
-@pytest.mark.parametrize(
-    ("band", "quote", "floor"),
-    [
-        # Codex on #715: a full number keeps its value next to an abbreviated one.
-        ("$190k–$230,000", "$190k–$230,000", "Base salary below $250,000"),
-        # Codex on #715: equity is not base salary; a mixed quote leaves the verdict.
-        (
-            "$180,000, plus an equity grant of $300,000",
-            "$180,000, plus an equity grant of $300,000",
-            PAY_FLOOR,
+def test_a_real_quote_that_misses_the_clause_does_not_hold_a_filter() -> None:
+    """#717: the quote must bear on the clause, not just exist in the posting."""
+    opening = judge_posting(
+        POSTING,
+        CRITERIA,
+        RecordedProvider(
+            _judgment(
+                hard_filter_failed="No crypto",
+                hard_filter_quote="Fully remote within the US.",
+                score=0,
+                wants_score=66,
+            )
         ),
-    ],
-)
-def test_a_supported_pay_filter_is_not_overturned_by_other_figures(
-    band: str, quote: str, floor: str
-) -> None:
-    opening = _pay_verdict(_paid(band), quote, floor)
+    )
+    assert not opening.filtered
+    assert opening.score == 66
+    assert any("don't mention what the clause is about" in r for r in opening.reasons)
+
+
+def test_a_quote_matching_the_persons_fuller_wording_holds() -> None:
+    """The criteria line, not only the judge's paraphrase, counts as the clause."""
+    criteria = "## Hard filters\n- No crypto (tokens, web3, DeFi)\n"
+    quote = "You will design token economics for our web3 wallet."
+    opening = judge_posting(
+        POSTING + " " + quote,
+        criteria,
+        RecordedProvider(
+            _judgment(hard_filter_failed="No crypto", hard_filter_quote=quote, score=0)
+        ),
+    )
     assert opening.filtered
-    assert quote in opening.hard_filter_failed
+
+
+def test_a_dollar_sign_is_not_assumed_to_be_us_dollars() -> None:
+    """#717: a Canadian posting written with "$" never meets a USD floor."""
+    quote = "The base salary for this Toronto role is $240,000 per year."
+    opening = _pay_verdict(
+        POSTING + " " + quote, quote, pay=_pay(posted_max=240000, currency="CAD")
+    )
+    assert opening.filtered
+
+
+@pytest.mark.parametrize("currency", [None, ""])
+def test_an_unstated_currency_is_never_compared(currency: str | None) -> None:
+    quote = "Base salary is $240,000 per year."
+    opening = _pay_verdict(
+        POSTING + " " + quote, quote, pay=_pay(posted_max=240000, currency=currency)
+    )
+    assert opening.filtered
 
 
 def test_pay_in_different_periods_is_never_compared() -> None:
     """Codex on #715: an hourly floor against an annual salary leaves the verdict."""
     quote = "Base pay is $180,000 per year for a full-time, 40-hour week."
-    opening = _pay_verdict(POSTING + " " + quote, quote, "Base pay below $120 per hour")
+    opening = _pay_verdict(
+        POSTING + " " + quote,
+        quote,
+        "Base pay below $120 per hour",
+        pay=_pay(floor=120, floor_period="hour", posted_max=180000),
+    )
+    assert opening.filtered
+
+
+def test_a_figure_missing_from_the_quote_never_overturns() -> None:
+    """#717: the judge's numbers count only where its own quote states them."""
+    quote = "Base salary is $180,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote, pay=_pay(posted_max=300000))
+    assert opening.filtered
+
+
+def test_a_floor_missing_from_the_clause_never_overturns() -> None:
+    quote = "Base salary is $240,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote, pay=_pay(floor=200000, posted_max=240000))
+    assert opening.filtered
+
+
+def test_base_salary_beside_equity_is_read_as_base() -> None:
+    """Codex on #715: equity is not base salary; the judge reports the base figure."""
+    quote = "Base salary is $180,000, plus an equity grant of $300,000."
+    opening = _pay_verdict(POSTING + " " + quote, quote, pay=_pay(posted_max=180000))
+    assert opening.filtered
+    assert quote in opening.hard_filter_failed
+
+
+def test_a_pay_filter_without_a_structured_reading_stands() -> None:
+    quote = "Base salary is $240,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote, pay=None)
     assert opening.filtered
 
 
 def test_an_overturned_filter_ranks_on_the_wants_score() -> None:
     """Codex on #715: the forced zero of a filtered verdict doesn't survive the overturn."""
     band = "$190,000 - $230,000"
-    opening = judge_posting(
-        _paid(band),
-        PAY_CRITERIA,
-        RecordedProvider(
-            _judgment(hard_filter_failed=PAY_FLOOR, hard_filter_quote=band, score=0, wants_score=81)
-        ),
-    )
+    opening = _pay_verdict(_paid(band), band, pay=_pay(posted_min=190000, posted_max=230000))
     assert not opening.filtered
-    assert opening.score == 81
+    assert opening.score == 70
 
 
-def test_pay_in_different_currencies_is_never_compared() -> None:
-    """Codex on #715: a pound floor is not met by a dollar figure."""
-    quote = "Base salary is $230,000 per year."
-    opening = _pay_verdict(POSTING + " " + quote, quote, "Base salary below £225,000 per year")
-    assert opening.filtered
-
-
-def test_a_figure_is_never_expanded_from_another_range_in_the_posting() -> None:
-    """Codex on #715: the US salary doesn't borrow the UK band's top."""
-    posting = (
-        POSTING + " US base salary is $190,000 per year."
-        " UK base salary is £190,000–£230,000 per year."
-    )
-    opening = _pay_verdict(
-        posting, "US base salary is $190,000 per year.", "Base salary below $225,000 per year"
-    )
-    assert opening.filtered
-
-
-def test_currency_codes_are_read_as_pay() -> None:
-    """Codex on #715: "USD 180,000–200,000" is a range wholly below the floor."""
-    quote = "Base salary: USD 180,000–200,000 per year."
-    opening = _pay_verdict(POSTING + " " + quote, quote)
-    assert opening.filtered
-
-
-def test_a_requirement_the_posting_states_is_not_a_guess() -> None:
-    """Codex on #715: "expected to" quoted from the posting is the employer's words."""
-    criteria = "## Hard filters\n- No weekly travel\n"
-    quote = "You are expected to travel weekly."
+def test_an_acronym_clause_is_matched_by_its_quote() -> None:
+    """Codex on #723: "No AI" must still match a quote that says AI."""
+    quote = "We build AI tools for lawyers."
     opening = judge_posting(
         POSTING + " " + quote,
-        criteria,
-        RecordedProvider(
-            _judgment(
-                hard_filter_failed="Expected to travel weekly",
-                hard_filter_quote=quote,
-                score=0,
-            )
-        ),
+        "## Hard filters\n- No AI\n",
+        RecordedProvider(_judgment(hard_filter_failed="No AI", hard_filter_quote=quote, score=0)),
     )
+    assert opening.filtered
+
+
+def test_a_full_figure_is_never_read_as_a_thousand_times_itself() -> None:
+    """Codex on #723: "USD 180,000" never verifies an invented 180,000,000."""
+    quote = "Base salary is USD 180,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote, pay=_pay(posted_max=180_000_000))
     assert opening.filtered

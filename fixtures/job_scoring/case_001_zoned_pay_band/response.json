@@ -1,0 +1,18 @@
+{
+  "title": "Staff Data Analyst, Compliance",
+  "score": 0,
+  "wants_score": 78,
+  "hard_filter_failed": "Base salary below $225,000",
+  "hard_filter_quote": "$142,600 - $257,600 per year",
+  "hard_filter_pay": {
+    "floor": 225000,
+    "floor_currency": "USD",
+    "floor_period": "year",
+    "posted_min": 142600,
+    "posted_max": 257600,
+    "currency": "USD",
+    "period": "year"
+  },
+  "reasons": ["Staff level: the title is Staff Data Analyst"],
+  "quotes": ["Staff Data Analyst, Compliance"]
+}
