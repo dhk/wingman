@@ -21,11 +21,22 @@ Where the facts come from:
 
 Changes made before this existed were never marked, so a timestamp from
 before the upgrade reports only what changed after it.
+
+The cursor overlaps by a few seconds (``CURSOR_OVERLAP``). A mark is
+stamped just before its write commits, so a poll that lands in that gap
+cannot see it yet but returns an ``as_of`` after its stamp; without the
+overlap the next poll would skip it for good. Every storage method marks
+immediately before its commit, so the gap is the commit itself, and
+the overlap only means an id can appear in two consecutive polls, which
+costs the caller one extra re-read.
+
+Reading the changes prunes expired snoozes, exactly as reading the digest
+does, so a snooze that ran out since the last poll flags the digest.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -33,6 +44,8 @@ from pydantic import BaseModel, Field
 from wingman.application.ingest import IngestError
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.storage import Storage
+
+CURSOR_OVERLAP = timedelta(seconds=5)
 
 
 class ChangeSet(BaseModel):
@@ -75,17 +88,22 @@ def _written_since(path: Path | None, since: datetime) -> bool:
 def changes_since(since: datetime, config: Config, storage: Storage) -> ChangeSet:
     from wingman.application.focus import latest_digest
     from wingman.application.job_scoring import criteria_path
+    from wingman.application.triage import active_suppressions
 
     as_of = datetime.now(UTC)
-    marks = storage.changed_since(since)
+    # An expired snooze changes what the digest shows without anyone
+    # writing; pruning it here marks the verdict, as a digest read would.
+    active_suppressions(storage)
+    window = since - CURSOR_OVERLAP
+    marks = storage.changed_since(window)
     return ChangeSet(
         since=since,
         as_of=as_of,
         opportunities=marks.get("opportunity", []),
         people=marks.get("person", []),
         corpus=marks.get("corpus", []),
-        digest=bool(marks.get("verdict")) or _written_since(latest_digest(config), since),
-        criteria=_written_since(criteria_path(config), since),
+        digest=bool(marks.get("verdict")) or _written_since(latest_digest(config), window),
+        criteria=_written_since(criteria_path(config), window),
     )
 
 

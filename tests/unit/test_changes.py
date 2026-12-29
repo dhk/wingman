@@ -33,6 +33,19 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Config:
     return config
 
 
+@pytest.fixture(autouse=True)
+def no_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exact intervals for the tests about what is marked; the overlap's
+    own tests below restore it."""
+    monkeypatch.setattr("wingman.application.changes.CURSOR_OVERLAP", timedelta(0))
+
+
+def _real_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    from wingman.application import changes
+
+    monkeypatch.setattr(changes, "CURSOR_OVERLAP", timedelta(seconds=5))
+
+
 def _opportunity(title: str, source_record_id: str) -> Opportunity:
     requirement = Requirement(
         name=f"{title} req",
@@ -146,3 +159,35 @@ def test_since_must_be_a_timestamp_with_a_timezone(text: str) -> None:
 def test_since_accepts_z_and_offsets() -> None:
     assert parse_since("2026-12-29T05:00:00Z") == datetime(2026, 12, 29, 5, tzinfo=UTC)
     assert parse_since("2026-12-28T21:00:00-08:00") == datetime(2026, 12, 29, 5, tzinfo=UTC)
+
+
+def test_a_write_committing_after_a_poll_is_not_skipped(
+    workspace: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex on #737: a mark stamped before its commit, polled in between,
+    must still reach the next poll."""
+    _real_overlap(monkeypatch)
+    with Storage(workspace.db_path) as reader, Storage(workspace.db_path) as writer:
+        saved = _opportunity("Staff MLE", "r1")
+        writer.save_opportunity(saved)
+        cursor = changes_since(datetime.now(UTC), workspace, reader).as_of
+        # The writer stamps its mark, then a poll lands before the commit.
+        writer._mark_changed("opportunity", saved.opportunity_id)
+        between = changes_since(cursor, workspace, reader)
+        writer._conn.commit()
+        after = changes_since(between.as_of, workspace, reader)
+    assert saved.opportunity_id in after.opportunities
+
+
+def test_an_expired_snooze_flags_the_digest(workspace: Config) -> None:
+    """Codex on #737: a snooze running out changes the digest with no write."""
+    with Storage(workspace.db_path) as storage:
+        storage.set_action_verdict("news:jane", "snooze", until="2026-01-01")
+        storage._conn.execute(
+            "UPDATE change_marks SET changed_at = ?",
+            ((datetime.now(UTC) - timedelta(days=30)).isoformat(),),
+        )
+        storage._conn.commit()
+        changes = changes_since(datetime.now(UTC) - timedelta(days=1), workspace, storage)
+        assert storage.list_action_verdicts() == []
+    assert changes.digest is True
