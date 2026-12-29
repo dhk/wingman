@@ -3074,26 +3074,44 @@ def watchlist_run(
 @people_app.command("news")
 def people_news(
     name: str = typer.Argument(..., help="Person to fetch recent news for."),
+    seen: str = typer.Option(
+        "",
+        "--seen",
+        help="Mark stored items seen instead of fetching: numbers from the list ('1,3') or 'all'.",
+    ),
 ) -> None:
     """Fetch recent news mentioning this person or their company (explicit fetch).
 
     One read-only GET of Google News's public RSS search (RFC-009 shape).
     Privacy, stated plainly: the query — their name and company — is sent
     to the news provider. The result replaces the stored snapshot and
-    appears in the person export's News quadrant.
+    appears in the person export's News quadrant. --seen acknowledges items
+    so later fetches skip them (#549).
     """
     configure_logging()
+    from wingman.application.news import mark_news_seen
+
     config = load_config()
     _require_workspace(config, "fetched")
     with Storage(config.db_path) as storage:
         person = _resolve_person(storage, name, "fetched")
+        if seen.strip():
+            try:
+                marked = mark_news_seen(person, seen, storage)
+            except IngestError as exc:
+                typer.echo(f"people news failed: {exc}", err=True)
+                raise typer.Exit(code=1) from exc
+            typer.echo(f"Marked {len(marked)} news item(s) for {person.name} as seen:")
+            for item in marked:
+                typer.echo(f"- {item.title}")
+            return
         try:
             report = fetch_person_news(person, storage)
         except IngestError as exc:
             typer.echo(f"people news failed: {exc}", err=True)
             raise typer.Exit(code=1) from exc
     if not report.titles:
-        if report.dropped or report.dropped_stale:
+        if report.dropped or report.dropped_stale or report.dropped_seen:
             reasons = []
             if report.dropped:
                 reasons.append(
@@ -3102,6 +3120,8 @@ def people_news(
                 )
             if report.dropped_stale:
                 reasons.append(f"{report.dropped_stale} too old (>{STALE_AFTER_DAYS} days)")
+            if report.dropped_seen:
+                reasons.append(f"{report.dropped_seen} already seen")
             typer.echo(f"{' and '.join(reasons)} for {report.query} — nothing stored.")
         else:
             typer.echo(f"No recent news found for {report.query}.")
@@ -3115,6 +3135,8 @@ def people_news(
         dropped_bits.append(f"{report.dropped} low-relevance")
     if report.dropped_stale:
         dropped_bits.append(f"{report.dropped_stale} too old")
+    if report.dropped_seen:
+        dropped_bits.append(f"{report.dropped_seen} already seen")
     if dropped_bits:
         summary += f", {' and '.join(dropped_bits)} dropped"
     typer.echo(f"{summary} — they'll appear in 'wingman export person'.")

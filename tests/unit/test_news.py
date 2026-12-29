@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 
 from wingman.application.ingest import IngestError
-from wingman.application.news import STALE_AFTER_DAYS, build_news_query, fetch_person_news
+from wingman.application.news import (
+    STALE_AFTER_DAYS,
+    build_news_query,
+    fetch_person_news,
+    mark_news_seen,
+)
 from wingman.application.people import add_person
 from wingman.infrastructure.config import load_config
 from wingman.infrastructure.fetch import FetchError
@@ -193,3 +198,73 @@ def test_all_junk_stores_nothing_but_reports_it(workspace: Path) -> None:
         report = fetch_person_news(person, storage, fetcher=lambda url: junk)
         assert report.stored == 0 and report.dropped == 1
         assert storage.list_person_news(person.person_id) == []
+
+
+def test_seen_news_leaves_the_snapshot_and_never_comes_back(workspace: Path) -> None:
+    """#549: an acknowledged item is gone now and skipped on every later fetch."""
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        person, _ = add_person("Marko Klopets", storage, company="Supersimple")
+        report = fetch_person_news(person, storage, fetcher=lambda url: NEWS_RSS)
+        assert report.titles[0] == "Supersimple raises round - TechNews"  # dated, so first
+        marked = mark_news_seen(person, "1", storage)
+        assert [item.title for item in marked] == ["Supersimple raises round - TechNews"]
+        left = storage.list_person_news(person.person_id)
+        assert [item.title for item in left] == ["Marko Klopets on BI - Podcast"]
+
+        again = fetch_person_news(person, storage, fetcher=lambda url: NEWS_RSS)
+        assert again.titles == ["Marko Klopets on BI - Podcast"]
+        assert again.dropped_seen == 1
+
+        mark_news_seen(person, "all", storage)
+        assert storage.list_person_news(person.person_id) == []
+        assert fetch_person_news(person, storage, fetcher=lambda url: NEWS_RSS).dropped_seen == 2
+
+
+def test_seen_news_rejects_bad_numbers_and_marks_nothing(workspace: Path) -> None:
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        person, _ = add_person("Marko Klopets", storage, company="Supersimple")
+        with pytest.raises(IngestError, match="fetch it first"):
+            mark_news_seen(person, "1", storage)
+        fetch_person_news(person, storage, fetcher=lambda url: NEWS_RSS)
+        for bad in ("3", "0", "one", ","):
+            with pytest.raises(IngestError):
+                mark_news_seen(person, bad, storage)
+        assert len(storage.list_person_news(person.person_id)) == 2
+        assert storage.seen_news_urls(person.person_id) == set()
+
+
+def test_seen_news_follows_a_merge_and_goes_with_a_delete(workspace: Path) -> None:
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        keep, _ = add_person("Marko K", storage)
+        absorb, _ = add_person("Marko Klopets", storage, company="Supersimple")
+        fetch_person_news(absorb, storage, fetcher=lambda url: NEWS_RSS)
+        mark_news_seen(absorb, "all", storage)
+        storage.merge_person(keep.person_id, absorb.person_id)
+        assert len(storage.seen_news_urls(keep.person_id)) == 2
+        assert storage.seen_news_urls(absorb.person_id) == set()
+        storage.delete_person(keep.person_id)
+        assert storage.seen_news_urls(keep.person_id) == set()
+
+
+def test_people_news_tool_marks_seen_without_fetching(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import wingman.application.news as news_module
+    from wingman.mcp_server import people_news
+
+    config = load_config()
+    with Storage(config.db_path) as storage:
+        person, _ = add_person("Marko Klopets", storage, company="Supersimple")
+        fetch_person_news(person, storage, fetcher=lambda url: NEWS_RSS)
+
+    def no_fetch(url: str) -> bytes:
+        raise AssertionError("marking seen must not fetch")
+
+    monkeypatch.setattr(news_module, "fetch_url", no_fetch)
+    result = people_news("Marko Klopets", seen="2")
+    assert "Marked 1 news item(s) for Marko Klopets as seen" in result
+    assert "Marko Klopets on BI - Podcast" in result
+    assert "out of range" in people_news("Marko Klopets", seen="5")

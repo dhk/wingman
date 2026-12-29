@@ -99,7 +99,49 @@ class NewsReport(BaseModel):
     stored: int
     dropped: int = 0
     dropped_stale: int = 0
+    dropped_seen: int = 0
     titles: list[str] = Field(default_factory=list)
+
+
+def ordered_news(items: list[NewsItem]) -> list[NewsItem]:
+    """Newest first, undated last: the order people_news numbers them in."""
+    return sorted(
+        items,
+        key=lambda item: (
+            item.published_at is not None,
+            item.published_at.timestamp() if item.published_at else 0.0,
+        ),
+        reverse=True,
+    )
+
+
+def mark_news_seen(person: Person, which: str, storage: Storage) -> list[NewsItem]:
+    """Acknowledge stored news items by their people_news number ('1,3') or 'all' (#549).
+
+    An acknowledged item leaves the stored snapshot and is skipped by every
+    later fetch, so it no longer resurfaces in the export or the focus list.
+    """
+    stored = ordered_news(storage.list_person_news(person.person_id))
+    if not stored:
+        raise IngestError(f"no stored news for {person.name}; fetch it first.")
+    wanted = which.strip().lower()
+    if wanted == "all":
+        chosen = stored
+    else:
+        try:
+            numbers = {int(part) for part in wanted.replace(" ", "").split(",") if part}
+        except ValueError:
+            raise IngestError(f"use item numbers like '1,3' or 'all', not {which!r}.") from None
+        bad = sorted(number for number in numbers if not 1 <= number <= len(stored))
+        if not numbers or bad:
+            raise IngestError(
+                f"{person.name} has {len(stored)} stored news item(s); "
+                f"{', '.join(map(str, bad)) or 'none'} is out of range. Nothing was marked."
+            )
+        chosen = [stored[number - 1] for number in sorted(numbers)]
+    storage.mark_news_seen(person.person_id, [item.url for item in chosen])
+    _logger.info("news seen person=%s marked=%d", person.name, len(chosen))
+    return chosen
 
 
 def build_news_query(person: Person) -> str:
@@ -133,13 +175,18 @@ def fetch_person_news(
     except FetchError as exc:
         raise IngestError(f"news fetch failed: {exc}. The stored snapshot was kept.") from exc
     entries = _parse_feed_items(data, url)
+    seen = storage.seen_news_urls(person.person_id)
     kept: list[NewsItem] = []
     dropped = 0
     dropped_stale = 0
+    dropped_seen = 0
     for entry in entries:
         title = entry["title"].strip()
         link = entry["link"].strip()
         if not title or not link.startswith("https://"):
+            continue
+        if link in seen:
+            dropped_seen += 1
             continue
         if not _title_is_relevant(title, person):
             dropped += 1
@@ -157,14 +204,7 @@ def fetch_person_news(
             )
         )
     # newest first, undated last, then cap — a briefing wants recency
-    kept.sort(
-        key=lambda item: (
-            item.published_at is not None,
-            item.published_at.timestamp() if item.published_at else 0.0,
-        ),
-        reverse=True,
-    )
-    items = kept[:NEWS_LIMIT]
+    items = ordered_news(kept)[:NEWS_LIMIT]
     storage.replace_person_news(person.person_id, items)
     _logger.info(
         "news person=%s query=%s stored=%d dropped=%d dropped_stale=%d",
@@ -180,5 +220,6 @@ def fetch_person_news(
         stored=len(items),
         dropped=dropped,
         dropped_stale=dropped_stale,
+        dropped_seen=dropped_seen,
         titles=[item.title for item in items],
     )

@@ -174,6 +174,12 @@ CREATE TABLE IF NOT EXISTS news_items (
     fetched_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_news_items_person ON news_items (person_id);
+CREATE TABLE IF NOT EXISTS news_seen (
+    person_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    seen_at TEXT NOT NULL,
+    PRIMARY KEY (person_id, url)
+);
 CREATE TABLE IF NOT EXISTS outreach_briefs (
     brief_id TEXT PRIMARY KEY,
     person_id TEXT NOT NULL UNIQUE,
@@ -1308,6 +1314,7 @@ class Storage:
         self._conn.execute("DELETE FROM pov_cards WHERE person_id = ?", (person_id,))
         self._conn.execute("DELETE FROM person_dossiers WHERE person_id = ?", (person_id,))
         self._conn.execute("DELETE FROM news_items WHERE person_id = ?", (person_id,))
+        self._conn.execute("DELETE FROM news_seen WHERE person_id = ?", (person_id,))
         self._conn.execute("DELETE FROM outreach_briefs WHERE person_id = ?", (person_id,))
         self._conn.execute("DELETE FROM relationship_objectives WHERE person_id = ?", (person_id,))
         self._conn.execute(
@@ -1422,6 +1429,11 @@ class Storage:
             "UPDATE news_items SET person_id = ? WHERE person_id = ?",
             (new_person_id, old_person_id),
         )
+        self._conn.execute(
+            "UPDATE OR IGNORE news_seen SET person_id = ? WHERE person_id = ?",
+            (new_person_id, old_person_id),
+        )
+        self._conn.execute("DELETE FROM news_seen WHERE person_id = ?", (old_person_id,))
         self._conn.commit()
 
     def merge_person(self, keep_id: str, absorb_id: str) -> Person:
@@ -1462,6 +1474,10 @@ class Storage:
         self._conn.execute(
             "UPDATE news_items SET person_id = ? WHERE person_id = ?", (keep_id, absorb_id)
         )
+        self._conn.execute(
+            "UPDATE OR IGNORE news_seen SET person_id = ? WHERE person_id = ?", (keep_id, absorb_id)
+        )
+        self._conn.execute("DELETE FROM news_seen WHERE person_id = ?", (absorb_id,))
         if self.get_pov_card(keep_id) is None:
             self._conn.execute(
                 "UPDATE pov_cards SET person_id = ? WHERE person_id = ?", (keep_id, absorb_id)
@@ -1945,6 +1961,26 @@ class Storage:
             ],
         )
         self._conn.commit()
+
+    def mark_news_seen(self, person_id: str, urls: list[str]) -> None:
+        """Acknowledge news items so a later fetch never stores them again (#549)."""
+        now = datetime.now(UTC).isoformat()
+        self._conn.executemany(
+            "INSERT OR IGNORE INTO news_seen (person_id, url, seen_at) VALUES (?, ?, ?)",
+            [(person_id, url, now) for url in urls],
+        )
+        if urls:
+            marks = ", ".join("?" for _ in urls)
+            self._conn.execute(
+                f"DELETE FROM news_items WHERE person_id = ? AND json_extract(payload, '$.url')"
+                f" IN ({marks})",
+                (person_id, *urls),
+            )
+        self._conn.commit()
+
+    def seen_news_urls(self, person_id: str) -> set[str]:
+        cursor = self._conn.execute("SELECT url FROM news_seen WHERE person_id = ?", (person_id,))
+        return {row[0] for row in cursor.fetchall()}
 
     def list_person_news(self, person_id: str) -> list[NewsItem]:
         cursor = self._conn.execute(
