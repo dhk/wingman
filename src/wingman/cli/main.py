@@ -7747,6 +7747,29 @@ def run() -> None:
             pass
 
 
+@app.command("changes")
+def changes(
+    since: str = typer.Option(
+        ...,
+        "--since",
+        help="ISO-8601 timestamp with a timezone, e.g. the as_of a previous call printed.",
+    ),
+) -> None:
+    """Ids changed since a timestamp, as JSON, for a dashboard refresh (#504)."""
+    from wingman.application.changes import changes_since, parse_since, render_changes
+
+    configure_logging()
+    config = load_config()
+    _require_workspace(config, "read")
+    try:
+        moment = parse_since(since)
+        with Storage(config.db_path) as storage:
+            typer.echo(render_changes(changes_since(moment, config, storage)))
+    except IngestError as exc:
+        typer.echo(f"changes failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
 @opportunities_app.command("list")
 def opportunities_list() -> None:
     """List assessed opportunities using the same summaries as MCP."""

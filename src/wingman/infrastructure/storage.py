@@ -149,6 +149,16 @@ CREATE TABLE IF NOT EXISTS answers (
     created_at TEXT NOT NULL
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS answers_fts USING fts5(answer_id UNINDEXED, question, answer);
+-- One row per changed record, for the changes_since cursor (#504): the
+-- write that changes a record stamps it here in the same transaction.
+-- Ids only; the caller re-reads what moved. Deletions are marked too.
+CREATE TABLE IF NOT EXISTS change_marks (
+    kind TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    changed_at TEXT NOT NULL,
+    PRIMARY KEY (kind, record_id)
+);
+CREATE INDEX IF NOT EXISTS idx_change_marks_changed_at ON change_marks (changed_at);
 CREATE TABLE IF NOT EXISTS digest_actions (
     action_key TEXT PRIMARY KEY,
     payload TEXT NOT NULL
@@ -842,6 +852,30 @@ class Storage:
         cursor = self._conn.execute("SELECT payload FROM personas ORDER BY created_at")
         return [Persona.model_validate_json(row[0]) for row in cursor.fetchall()]
 
+    def _mark_changed(self, kind: str, record_id: str) -> None:
+        """Stamp a record as changed now, for changes_since (#504).
+
+        Called inside the writing method, before its commit, so a change
+        and its mark land together.
+        """
+        self._conn.execute(
+            "INSERT INTO change_marks (kind, record_id, changed_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(kind, record_id) DO UPDATE SET changed_at = excluded.changed_at",
+            (kind, record_id, datetime.now(UTC).isoformat()),
+        )
+
+    def changed_since(self, since: datetime) -> dict[str, list[str]]:
+        """Ids changed at or after `since`, by kind, oldest change first (#504)."""
+        cursor = self._conn.execute(
+            "SELECT kind, record_id FROM change_marks WHERE changed_at >= ?"
+            " ORDER BY changed_at, kind, record_id",
+            (since.astimezone(UTC).isoformat(),),
+        )
+        changed: dict[str, list[str]] = {}
+        for kind, record_id in cursor.fetchall():
+            changed.setdefault(kind, []).append(record_id)
+        return changed
+
     def save_opportunity(self, opportunity: Opportunity) -> None:
         """Insert or replace the opportunity for its source record (assessments evolve)."""
         self._conn.execute(
@@ -859,6 +893,13 @@ class Storage:
                 opportunity.created_at.isoformat(),
             ),
         )
+        # The row keeps the id it was first saved under (the conflict is on
+        # source_record_id), so mark that id, not a fresh one.
+        row = self._conn.execute(
+            "SELECT opportunity_id FROM opportunities WHERE source_record_id = ?",
+            (opportunity.source_record_id,),
+        ).fetchone()
+        self._mark_changed("opportunity", row[0])
         self._conn.commit()
 
     def find_opportunity_by_source(self, source_record_id: str) -> Opportunity | None:
@@ -900,6 +941,7 @@ class Storage:
             )
         except sqlite3.IntegrityError as exc:
             raise DuplicateRecordError(f"journal event {event.event_id} already exists") from exc
+        self._mark_changed("opportunity", event.opportunity_id)
         self._conn.commit()
 
     def list_opportunity_events(self, opportunity_id: str | None = None) -> list[OpportunityEvent]:
@@ -1218,6 +1260,7 @@ class Storage:
             "INSERT INTO corpus_fts (doc_id, title, body) VALUES (?, ?, ?)",
             (document.doc_id, document.title, body),
         )
+        self._mark_changed("corpus", document.doc_id)
         self._conn.commit()
 
     def find_corpus_document_by_source(self, source_record_id: str) -> CorpusDocument | None:
@@ -1252,6 +1295,7 @@ class Storage:
             )
         except sqlite3.IntegrityError as exc:
             raise DuplicateRecordError(f"a person named {person.name!r} already exists") from exc
+        self._mark_changed("person", person.person_id)
         self._conn.commit()
 
     def update_person(self, person: Person) -> None:
@@ -1261,6 +1305,7 @@ class Storage:
         )
         if cursor.rowcount == 0:
             raise KeyError(f"person {person.person_id} does not exist")
+        self._mark_changed("person", person.person_id)
         self._conn.commit()
 
     def find_person_by_name_key(self, name_key: str) -> Person | None:
@@ -1332,6 +1377,7 @@ class Storage:
                 (person_id,),
             )
         self._conn.execute("DELETE FROM people WHERE person_id = ?", (person_id,))
+        self._mark_changed("person", person_id)
         self._conn.commit()
         self.watchlist_delete_member("person", person.name)
         return True
@@ -1356,12 +1402,15 @@ class Storage:
             " VALUES (?, ?, ?, ?)",
             (action_key, verdict, until, datetime.now(UTC).isoformat()),
         )
+        self._mark_changed("verdict", action_key)
         self._conn.commit()
 
     def clear_action_verdict(self, action_key: str) -> bool:
         cursor = self._conn.execute(
             "DELETE FROM action_verdicts WHERE action_key = ?", (action_key,)
         )
+        if cursor.rowcount:
+            self._mark_changed("verdict", action_key)
         self._conn.commit()
         return cursor.rowcount > 0
 
@@ -1536,6 +1585,8 @@ class Storage:
                 (absorb_id,),
             )
         self._conn.execute("DELETE FROM people WHERE person_id = ?", (absorb_id,))
+        self._mark_changed("person", absorb_id)
+        self._mark_changed("person", keep_id)
         self._conn.commit()
         self.watchlist_delete_member("person", absorb.name)
         return merged

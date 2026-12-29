@@ -39,6 +39,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `assess` | `assess_job`, `assess_job_file`, `assess_job_url` |  |
 | cli | `backup` | `backup` |  |
 | cli | `carve-off-persona` | `carve_off_persona` |  |
+| cli | `changes` | `changes_since` |  |
 | cli | `coach-persona` | `coach_persona` |  |
 | cli | `commentary find` | `commentary` |  |
 | cli | `commentary list` | `commentary` |  |
@@ -218,6 +219,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `career_profile` |  | Deliberately MCP read of the canonical profile; profile CLI subcommands edit/list items. |
 | mcp | `carve_off_persona` | `carve-off-persona` |  |
 | mcp | `changelog` | `today` |  |
+| mcp | `changes_since` | `changes` |  |
 | mcp | `coach_persona` | `coach-persona` |  |
 | mcp | `commentary` | `commentary find`, `commentary list`, `commentary remove`, `commentary save`, `commentary show` |  |
 | mcp | `company_deep_dive` | `company deep-dive` |  |
