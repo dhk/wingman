@@ -1,0 +1,153 @@
+# Monzo Engineering Progression Framework v4.1 (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "monzo-engineering"
+title   = "Monzo Engineering Progression Framework v4.1 (paraphrased)"
+version = "v4.1-2025-09-15"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://monzo.com/documents/engineering-progression-framework-v4-1.pdf — Monzo Engineering Progression Framework v4.1, updated Sep 15, 2025, verified live Dec 28, 2026",
+  "https://monzo.com/documents/engineering-manager-framework-v2-0.pdf — Monzo Engineering Manager Framework v2.0 (EM 50 to CTO 100; execution, people, leadership), verified live Dec 28, 2026",
+]
+disclaimer = "Monzo publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Monzo does not endorse this tool. Levels are Monzo's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "engineering_impact"
+name = "Impact"
+asks = "Scope and consequence of engineering work, task to company"
+probe = "What is the largest blast radius you have owned?"
+signals = [
+  "shipped to production",
+  "customer impact",
+  "company-wide",
+  "collective",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate (10)"
+  descriptor = "Delivers defined tasks with support."
+
+  [[dimension.rungs]]
+  level      = "Engineer I (20)"
+  descriptor = "Delivers features within a team."
+
+  [[dimension.rungs]]
+  level      = "Engineer II (30)"
+  descriptor = "Owns projects end to end."
+
+  [[dimension.rungs]]
+  level      = "Engineer III (40)"
+  descriptor = "Owns large or complex projects."
+
+  [[dimension.rungs]]
+  level      = "Senior (50)"
+  descriptor = "Impact across a team or discipline area."
+
+  [[dimension.rungs]]
+  level      = "Staff (60)"
+  descriptor = "Impact across multiple teams."
+
+  [[dimension.rungs]]
+  level      = "Senior Staff/Principal (70/80)"
+  descriptor = "Impact across the engineering organisation."
+
+  [[dimension.rungs]]
+  level      = "Distinguished (90)"
+  descriptor = "Company-level technical impact."
+
+[[dimension]]
+id   = "technical_skills"
+name = "Technical Skills"
+asks = "Depth and breadth of engineering craft"
+probe = "What technical decision are you still proud of, and why?"
+signals = [
+  "architecture",
+  "system design",
+  "technical strategy",
+  "code quality",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate (10)"
+  descriptor = "Learning core craft with guidance."
+
+  [[dimension.rungs]]
+  level      = "Engineer I (20)"
+  descriptor = "Solid craft on team codebase."
+
+  [[dimension.rungs]]
+  level      = "Engineer II (30)"
+  descriptor = "Designs components independently."
+
+  [[dimension.rungs]]
+  level      = "Engineer III (40)"
+  descriptor = "Designs systems; deep in an area."
+
+  [[dimension.rungs]]
+  level      = "Senior (50)"
+  descriptor = "Technical leader for a team or discipline."
+
+  [[dimension.rungs]]
+  level      = "Staff (60)"
+  descriptor = "Architectural influence across teams."
+
+  [[dimension.rungs]]
+  level      = "Senior Staff/Principal (70/80)"
+  descriptor = "Sets technical direction for the org."
+
+  [[dimension.rungs]]
+  level      = "Distinguished (90)"
+  descriptor = "Industry-level technical authority."
+
+[[dimension]]
+id   = "behaviours"
+name = "Behaviours"
+asks = "Influence, communication and leadership behaviour"
+probe = "How do other teams experience working with you?"
+signals = [
+  "influenced",
+  "mentoring",
+  "communication",
+  "collaboration",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate (10)"
+  descriptor = "Collaborates well within the team."
+
+  [[dimension.rungs]]
+  level      = "Engineer I (20)"
+  descriptor = "Communicates clearly; seeks feedback."
+
+  [[dimension.rungs]]
+  level      = "Engineer II (30)"
+  descriptor = "Influences team decisions."
+
+  [[dimension.rungs]]
+  level      = "Engineer III (40)"
+  descriptor = "Mentors others; leads discussions."
+
+  [[dimension.rungs]]
+  level      = "Senior (50)"
+  descriptor = "Raises the bar for those around them."
+
+  [[dimension.rungs]]
+  level      = "Staff (60)"
+  descriptor = "Influences across teams without authority."
+
+  [[dimension.rungs]]
+  level      = "Senior Staff/Principal (70/80)"
+  descriptor = "Shapes engineering culture."
+
+  [[dimension.rungs]]
+  level      = "Distinguished (90)"
+  descriptor = "Shapes the wider industry conversation."

@@ -1,0 +1,221 @@
+# Wise Data Science Career Map (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "wise-data-science"
+title   = "Wise Data Science Career Map (paraphrased)"
+version = "retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://wise.jobs/data-science-career-map — Wise's published data science career map, verified live Dec 28, 2026; lead rows labelled DSL/DCL inconsistently on the page, normalised to DSL here",
+]
+disclaimer = "Wise publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Wise does not endorse this tool. Levels are Wise's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "product_problem_solving"
+name = "Product Understanding & Problem Solving"
+asks = "Understanding the product and framing data science problems"
+probe = "What product decision did your work inform?"
+signals = [
+  "product decision",
+  "framed",
+  "business problem",
+  "user behaviour",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Works on defined modelling or analysis tasks."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Connects analysis to product questions independently."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Frames product problems and chooses the right approach."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Defines data science opportunities for a product area."
+
+  [[dimension.rungs]]
+  level      = "DSL1"
+  descriptor = "Leads data scientists on a product area."
+
+  [[dimension.rungs]]
+  level      = "DSL2"
+  descriptor = "Leads across product areas; sets priorities."
+
+  [[dimension.rungs]]
+  level      = "DSL3"
+  descriptor = "Sets data science direction for a major domain."
+
+[[dimension]]
+id   = "modelling"
+name = "Modelling & Probabilistic Thinking"
+asks = "Model building, uncertainty and scientific method"
+probe = "How did you validate that the model was right, not just fitted?"
+signals = [
+  "model",
+  "probabilistic",
+  "uncertainty",
+  "validation",
+  "experiment design",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Applies standard models with guidance."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Builds and validates models independently."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Chooses modelling approaches for ambiguous problems; quantifies uncertainty."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Sets modelling standards; tackles the hardest statistical problems."
+
+  [[dimension.rungs]]
+  level      = "DSL1"
+  descriptor = "Reviews modelling quality for the team."
+
+  [[dimension.rungs]]
+  level      = "DSL2"
+  descriptor = "Owns modelling quality across teams."
+
+  [[dimension.rungs]]
+  level      = "DSL3"
+  descriptor = "Owns scientific rigour for the function."
+
+[[dimension]]
+id   = "data_systems"
+name = "Data Systems & Software Engineering"
+asks = "Data engineering and production software practice"
+probe = "What did you ship into production, and who maintains it now?"
+signals = [
+  "production system",
+  "data pipeline",
+  "software engineering",
+  "deployment",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Writes analysis code; learning production practice."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Ships reliable code and data pipelines."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Builds production data systems others rely on."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Architects data systems for a domain."
+
+  [[dimension.rungs]]
+  level      = "DSL1"
+  descriptor = "Owns the team's production quality."
+
+  [[dimension.rungs]]
+  level      = "DSL2"
+  descriptor = "Owns systems quality across teams."
+
+  [[dimension.rungs]]
+  level      = "DSL3"
+  descriptor = "Owns data platform strategy for the domain."
+
+[[dimension]]
+id   = "communication_teamwork"
+name = "Communication & Teamwork"
+asks = "Communicating results and organisational effectiveness"
+probe = "How did you get a sceptical audience to act on the result?"
+signals = [
+  "communicated results",
+  "cross-functional",
+  "stakeholders",
+  "presented",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Explains own work to collaborators."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Communicates findings to stakeholders clearly."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Influences team decisions with evidence."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Influences product strategy; trusted scientific voice."
+
+  [[dimension.rungs]]
+  level      = "DSL1"
+  descriptor = "Represents the team externally to stakeholders."
+
+  [[dimension.rungs]]
+  level      = "DSL2"
+  descriptor = "Shapes cross-team decisions."
+
+  [[dimension.rungs]]
+  level      = "DSL3"
+  descriptor = "Shapes company decisions with data science."
+
+[[dimension]]
+id   = "autonomy_leadership"
+name = "Autonomy & Leadership"
+asks = "Self-direction and leading others' work"
+probe = "What have you led without being given authority over it?"
+signals = [
+  "led the project",
+  "autonomously",
+  "mentored",
+  "technical direction",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Works with close guidance."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Works autonomously on defined scope."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Leads projects and mentors peers."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Leads technical direction without formal authority."
+
+  [[dimension.rungs]]
+  level      = "DSL1"
+  descriptor = "Manages data scientists directly."
+
+  [[dimension.rungs]]
+  level      = "DSL2"
+  descriptor = "Manages a larger team or leads of teams."
+
+  [[dimension.rungs]]
+  level      = "DSL3"
+  descriptor = "Builds the data science organisation."

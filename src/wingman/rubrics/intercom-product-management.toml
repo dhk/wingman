@@ -1,0 +1,160 @@
+# Intercom Product Management Ladder (structure paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "intercom-product-management"
+title   = "Intercom Product Management Ladder (structure paraphrased)"
+version = "blog-2019-updated-2024"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://www.intercom.com/blog/evolving-your-product-management-career-ladder — Intercom PM ladder post (2019, updated Jul 12, 2024), verified live Dec 28, 2026; linked ladder PDF not retrieved, so this rubric carries bucket structure only",
+]
+disclaimer = "Intercom publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Intercom does not endorse this tool. Levels are Intercom's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "insights_driven"
+name = "Insights Driven"
+asks = "Using customer and data insight to decide"
+probe = "Which insight most changed your product direction?"
+signals = [
+  "customer insight",
+  "data-informed",
+  "user evidence",
+  "research synthesis",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Uses insight with guidance."
+
+  [[dimension.rungs]]
+  level      = "PM"
+  descriptor = "Drives decisions from insight independently."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Sets insight agenda for a product area."
+
+  [[dimension.rungs]]
+  level      = "Principal PM"
+  descriptor = "Shapes company understanding of customers."
+
+[[dimension]]
+id   = "strategy"
+name = "Strategy"
+asks = "Product strategy and prioritisation"
+probe = "What is your product strategy in one sentence, and what did you cut?"
+signals = [
+  "product strategy",
+  "prioritisation",
+  "roadmap strategy",
+  "vision",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Contributes to strategy discussions."
+
+  [[dimension.rungs]]
+  level      = "PM"
+  descriptor = "Owns strategy for a feature area."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Owns strategy for a product area."
+
+  [[dimension.rungs]]
+  level      = "Principal PM"
+  descriptor = "Shapes company product strategy."
+
+[[dimension]]
+id   = "execution"
+name = "Execution"
+asks = "Shipping quality product at pace"
+probe = "What did you ship that was harder than it looked?"
+signals = [
+  "shipped product",
+  "launch",
+  "delivery pace",
+  "execution quality",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Ships assigned work reliably."
+
+  [[dimension.rungs]]
+  level      = "PM"
+  descriptor = "Drives team delivery end to end."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Delivers complex multi-team work."
+
+  [[dimension.rungs]]
+  level      = "Principal PM"
+  descriptor = "Delivers company-defining initiatives."
+
+[[dimension]]
+id   = "driving_outcomes"
+name = "Driving Outcomes"
+asks = "Measurable business and customer outcomes"
+probe = "Which outcome metric do you own?"
+signals = [
+  "outcome metric",
+  "business outcome",
+  "growth impact",
+  "retention impact",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Tracks feature metrics."
+
+  [[dimension.rungs]]
+  level      = "PM"
+  descriptor = "Owns area outcome metrics."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Owns product-area business outcomes."
+
+  [[dimension.rungs]]
+  level      = "Principal PM"
+  descriptor = "Owns company-level outcomes."
+
+[[dimension]]
+id   = "leadership_behaviours"
+name = "Leadership Behaviours"
+asks = "Communication, collaboration, ownership and decisiveness"
+probe = "When did you decide with incomplete information?"
+signals = [
+  "decisiveness",
+  "collaboration",
+  "ownership mindset",
+  "stakeholder influence",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Collaborates effectively in a team."
+
+  [[dimension.rungs]]
+  level      = "PM"
+  descriptor = "Influences cross-functional partners."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Mentors PMs; influences leadership."
+
+  [[dimension.rungs]]
+  level      = "Principal PM"
+  descriptor = "Leads product thinking across the company."

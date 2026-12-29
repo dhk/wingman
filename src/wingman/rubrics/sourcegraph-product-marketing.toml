@@ -1,0 +1,118 @@
+# Sourcegraph Product Marketing Framework (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "sourcegraph-product-marketing"
+title   = "Sourcegraph Product Marketing Framework (paraphrased)"
+version = "handbook-retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "Apache-2.0"
+license_file = "licenses/sourcegraph-handbook/LICENSE"
+attribution  = "Sourcegraph handbook, Apache License 2.0"
+sources = [
+  "https://github.com/sourcegraph/handbook/blob/main/content/departments/marketing/career-development/product-marketing-framework.md — Sourcegraph handbook product marketing framework (IC3-IC5), verified live Dec 28, 2026",
+]
+disclaimer = "Structure and levels from Sourcegraph's handbook (Apache-2.0), paraphrased by Wingman. Sourcegraph does not endorse this tool. Levels do not map onto other employers' ladders. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "launch_management"
+name = "Launch & Project Management"
+asks = "Scope, impact and execution of launches"
+probe = "What was your biggest launch, and what did it move?"
+signals = [
+  "product launch",
+  "go-to-market",
+  "launch plan",
+  "pricing and packaging",
+]
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Runs launches for a product area."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Leads major launches across products."
+
+  [[dimension.rungs]]
+  level      = "IC5"
+  descriptor = "Owns launch strategy for the portfolio."
+
+[[dimension]]
+id   = "product_expertise"
+name = "Product, Market & Competitive Expertise"
+asks = "Depth on product, competition and market"
+probe = "Where is your market view ahead of the sales team's?"
+signals = [
+  "competitive positioning",
+  "market analysis",
+  "product expertise",
+  "win-loss",
+]
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Solid product and competitor knowledge."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Recognised expert; informs roadmap."
+
+  [[dimension.rungs]]
+  level      = "IC5"
+  descriptor = "Shapes market strategy."
+
+[[dimension]]
+id   = "messaging_writing"
+name = "Messaging & Writing"
+asks = "Positioning, messaging and written communication"
+probe = "Show me messaging that changed how deals were won."
+signals = [
+  "messaging",
+  "positioning statement",
+  "sales enablement content",
+  "narrative",
+]
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Writes clear messaging for a product area."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Owns messaging architecture."
+
+  [[dimension.rungs]]
+  level      = "IC5"
+  descriptor = "Sets company narrative."
+
+[[dimension]]
+id   = "strategic_collaboration"
+name = "Strategic Thinking & Collaboration"
+asks = "Strategic thinking and cross-functional work"
+probe = "Which cross-functional bet did you drive?"
+signals = [
+  "cross-functional leadership",
+  "strategic thinking",
+  "sales partnership",
+  "internal communication",
+]
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Partners effectively with product and sales."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Drives cross-functional initiatives."
+
+  [[dimension.rungs]]
+  level      = "IC5"
+  descriptor = "Shapes go-to-market strategy."

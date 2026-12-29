@@ -29,3 +29,9 @@ rubric's content comes from, and how its provenance stays honest.
 Q1's remaining thread — job postings' own levelling language as a
 per-employer first-party source — is open but not blocking; postings state
 years-of-experience far more often than they describe scope.
+
+- [`ingest-2026-12-28.md`](ingest-2026-12-28.md) — twelve external
+  leveling charts ingested as paraphrased rubrics (data, data science,
+  product management, engineering, design, GTM/sales, product marketing,
+  all-functions), licence terms per source, GTM outcome, and what stayed
+  cite-only (GitLab pending live URL capture, SFIA, O*NET).

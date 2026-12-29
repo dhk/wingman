@@ -1,0 +1,215 @@
+# Wise Analytics Career Map (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "wise-analytics"
+title   = "Wise Analytics Career Map (paraphrased)"
+version = "retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://wise.jobs/analytics-career-map — Wise's published analytics career map, verified live Dec 28, 2026",
+]
+disclaimer = "Wise publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Wise does not endorse this tool. Levels are Wise's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "ownership"
+name = "Ownership"
+asks = "Proactivity and use of feedback in owning analytical work"
+probe = "What did you pick up without being asked, and what changed because of feedback you sought?"
+signals = [
+  "proactive",
+  "took ownership",
+  "sought feedback",
+  "self-directed",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Works on assigned analysis with guidance; acts on feedback given."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Owns defined analyses end to end; seeks feedback before sharing."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Owns an analytical area; anticipates questions and drives follow-through."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Sets analytical direction for a domain; models ownership for other analysts."
+
+  [[dimension.rungs]]
+  level      = "AL1"
+  descriptor = "Leads a small analytics team while staying hands-on."
+
+  [[dimension.rungs]]
+  level      = "AL2"
+  descriptor = "Leads analytics across a wider area; owns team outcomes."
+
+  [[dimension.rungs]]
+  level      = "AL3"
+  descriptor = "Leads the analytics function for a major area; owns strategy and outcomes."
+
+[[dimension]]
+id   = "problem_solving"
+name = "Problem Solving"
+asks = "Strategic thinking and execution on analytical problems"
+probe = "How did you frame the problem before touching the data?"
+signals = [
+  "framed the problem",
+  "root cause",
+  "hypothesis",
+  "trade-off analysis",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Answers well-defined questions with standard approaches."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Breaks ambiguous questions into answerable parts."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Frames problems strategically and executes multi-step analyses."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Defines which problems matter for the domain and how to attack them."
+
+  [[dimension.rungs]]
+  level      = "AL1"
+  descriptor = "Frames problems for the team and unblocks execution."
+
+  [[dimension.rungs]]
+  level      = "AL2"
+  descriptor = "Sets problem priorities across teams."
+
+  [[dimension.rungs]]
+  level      = "AL3"
+  descriptor = "Sets the analytical agenda for the organisation's hardest questions."
+
+[[dimension]]
+id   = "influence"
+name = "Influence"
+asks = "Communication and stakeholder management"
+probe = "Whose decision changed because of your analysis?"
+signals = [
+  "stakeholder",
+  "presented findings",
+  "decision changed",
+  "executive audience",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Shares findings clearly with immediate collaborators."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Tailors communication to stakeholder needs."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Influences team-level decisions with evidence."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Influences domain strategy; trusted voice with senior stakeholders."
+
+  [[dimension.rungs]]
+  level      = "AL1"
+  descriptor = "Represents the team's analysis to stakeholders."
+
+  [[dimension.rungs]]
+  level      = "AL2"
+  descriptor = "Shapes cross-team decisions through the team's work."
+
+  [[dimension.rungs]]
+  level      = "AL3"
+  descriptor = "Shapes company-level decisions; analytics voice at the top table."
+
+[[dimension]]
+id   = "technical_skills"
+name = "Technical Skills"
+asks = "Data analysis, coding and scalability of analytical work"
+probe = "What did you build that other analysts now reuse?"
+signals = [
+  "sql",
+  "python",
+  "dashboard",
+  "data model",
+  "pipeline",
+  "experimentation",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Uses core tools correctly on defined tasks."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Writes reliable code and builds reusable analyses."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Builds scalable analytical assets others depend on."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Sets technical standards for analysis in the domain."
+
+  [[dimension.rungs]]
+  level      = "AL1"
+  descriptor = "Raises the team's technical bar through review and pairing."
+
+  [[dimension.rungs]]
+  level      = "AL2"
+  descriptor = "Owns technical quality across the team's portfolio."
+
+  [[dimension.rungs]]
+  level      = "AL3"
+  descriptor = "Owns analytical infrastructure strategy at scale."
+
+[[dimension]]
+id   = "team_management"
+name = "Team Management"
+asks = "Project management, coaching and team structure"
+probe = "Who grew because of how you structured the work?"
+signals = [
+  "coached",
+  "mentored analysts",
+  "hiring",
+  "team structure",
+  "performance review",
+]
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Coordinates projects and supports peers informally."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Mentors analysts and improves how the team works."
+
+  [[dimension.rungs]]
+  level      = "AL1"
+  descriptor = "Manages analysts directly; owns delivery and development."
+
+  [[dimension.rungs]]
+  level      = "AL2"
+  descriptor = "Manages a larger team or multiple squads."
+
+  [[dimension.rungs]]
+  level      = "AL3"
+  descriptor = "Designs the analytics organisation and its leadership bench."

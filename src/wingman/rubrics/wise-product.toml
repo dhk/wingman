@@ -1,0 +1,221 @@
+# Wise Product Career Map (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "wise-product"
+title   = "Wise Product Career Map (paraphrased)"
+version = "retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://wise.jobs/product-career-map — Wise's published product career map, verified live Dec 28, 2026",
+]
+disclaimer = "Wise publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Wise does not endorse this tool. Levels are Wise's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "product_impact"
+name = "Impact"
+asks = "Measurable effect of product work on customers and the business"
+probe = "What moved, by how much, and how do you know it was your work?"
+signals = [
+  "shipped",
+  "adoption",
+  "conversion",
+  "revenue impact",
+  "customer outcome",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Contributes to features with measurable goals."
+
+  [[dimension.rungs]]
+  level      = "PM1"
+  descriptor = "Owns a feature area with clear success metrics."
+
+  [[dimension.rungs]]
+  level      = "PM2"
+  descriptor = "Owns a product area; delivers sustained customer impact."
+
+  [[dimension.rungs]]
+  level      = "PM3"
+  descriptor = "Owns a major product area; impact visible at company level."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 1"
+  descriptor = "Leads PMs delivering impact across a product area."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 2"
+  descriptor = "Leads product across multiple areas."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 3"
+  descriptor = "Leads product for a major domain; company-level impact."
+
+[[dimension]]
+id   = "ownership"
+name = "Ownership"
+asks = "End-to-end accountability for product outcomes"
+probe = "What did you own when it went wrong?"
+signals = [
+  "accountable",
+  "owned the roadmap",
+  "end to end",
+  "took responsibility",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Owns tasks and small features with support."
+
+  [[dimension.rungs]]
+  level      = "PM1"
+  descriptor = "Owns delivery of a feature area."
+
+  [[dimension.rungs]]
+  level      = "PM2"
+  descriptor = "Owns outcomes for a product area."
+
+  [[dimension.rungs]]
+  level      = "PM3"
+  descriptor = "Owns outcomes for a strategic area."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 1"
+  descriptor = "Owns outcomes through a team of PMs."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 2"
+  descriptor = "Owns outcomes across teams."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 3"
+  descriptor = "Owns a domain's product outcomes."
+
+[[dimension]]
+id   = "problem_solving"
+name = "Problem Solving"
+asks = "Framing customer problems and choosing solutions"
+probe = "How did you know this was the right problem?"
+signals = [
+  "customer problem",
+  "discovery",
+  "user research",
+  "prioritised",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Applies known frameworks to defined problems."
+
+  [[dimension.rungs]]
+  level      = "PM1"
+  descriptor = "Frames problems for a feature area."
+
+  [[dimension.rungs]]
+  level      = "PM2"
+  descriptor = "Frames ambiguous problems; validates with evidence."
+
+  [[dimension.rungs]]
+  level      = "PM3"
+  descriptor = "Defines problem space for a major area."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 1"
+  descriptor = "Coaches PMs on problem framing."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 2"
+  descriptor = "Sets problem priorities across areas."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 3"
+  descriptor = "Sets product strategy for a domain."
+
+[[dimension]]
+id   = "execution"
+name = "Execution"
+asks = "Delivery pace, quality and cross-functional coordination"
+probe = "What did you unblock that was stuck?"
+signals = [
+  "launched",
+  "delivery",
+  "unblocked",
+  "cross-functional team",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Delivers assigned work reliably."
+
+  [[dimension.rungs]]
+  level      = "PM1"
+  descriptor = "Drives a team to ship on cadence."
+
+  [[dimension.rungs]]
+  level      = "PM2"
+  descriptor = "Coordinates complex multi-team delivery."
+
+  [[dimension.rungs]]
+  level      = "PM3"
+  descriptor = "Delivers strategic initiatives across the org."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 1"
+  descriptor = "Owns delivery through PM teams."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 2"
+  descriptor = "Owns delivery across multiple teams."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 3"
+  descriptor = "Owns domain delivery at scale."
+
+[[dimension]]
+id   = "leadership_management"
+name = "Leadership & Management"
+asks = "Leading people and influencing without authority"
+probe = "Who follows your lead when they don't have to?"
+signals = [
+  "managed product managers",
+  "coached",
+  "influenced",
+  "hired",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Learns from senior PMs; contributes to team rituals."
+
+  [[dimension.rungs]]
+  level      = "PM1"
+  descriptor = "Influences own team effectively."
+
+  [[dimension.rungs]]
+  level      = "PM2"
+  descriptor = "Influences stakeholders across functions."
+
+  [[dimension.rungs]]
+  level      = "PM3"
+  descriptor = "Mentors PMs; influences senior leadership."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 1"
+  descriptor = "Manages PMs directly."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 2"
+  descriptor = "Manages senior PMs or leads."
+
+  [[dimension.rungs]]
+  level      = "Product Lead 3"
+  descriptor = "Builds product leadership bench for a domain."

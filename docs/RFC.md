@@ -2045,3 +2045,32 @@ transport surface, and is the one Woven's own documentation describes.
 **Revisit if.** An agentless caller (the CLI or the digest) acquires a real
 need for warm paths, in which case stdio from Wingman is the starting
 point; or Woven gains a network transport for its own reasons.
+
+## RFC-098: External leveling charts as paraphrased reconstruction rubrics — Durable decision
+
+**Decision (Dec 28, 2026).** Twelve external leveling charts ship as
+packaged rubrics alongside Dropbox: Wise analytics/data-science/product,
+UK Government data analyst and product manager (OGL-3.0), Monzo and
+CircleCI engineering, Doist all-functions, 37signals design, Intercom
+product management, and Sourcegraph account executive and product
+marketing (Apache-2.0) for GTM coverage. Catalogue and licence terms:
+`docs/research/career-ladder-rubrics/ingest-2026-12-28.md`.
+
+**Provenance rule.** Paraphrase is reconstruction, always. A rubric whose
+descriptors Wingman wrote is tier `reconstruction` with a disclaimer
+saying so, however public the source; `first_party` stays reserved for a
+publisher's own words under a redistribution licence (Dropbox today).
+Published-to-read sources are paraphrased and linked, never republished;
+salary bands and quota figures are omitted. Where a licence grants reuse
+(OGL, Apache-2.0), the licence text and attribution are retained on disk
+under `src/wingman/rubrics/licenses/`, enforced by the existing model
+validator and tests.
+
+**Additive only.** The default rubric remains `dbx-swe-ladder`; no tool
+signature, gap-map semantics or existing rubric changes. GitLab job
+families stay cite-only until canonical URLs are captured live and its
+licence confirmed — slugs are not guessed. SFIA remains cite/link only.
+
+**Revisit if** a publisher grants verbatim reuse (promote that rubric to
+first_party with its own words), GitLab URLs/licence are verified, or
+O*NET's CC BY spine is ingested.

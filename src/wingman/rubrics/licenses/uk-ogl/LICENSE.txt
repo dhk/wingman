@@ -1,0 +1,17 @@
+Open Government Licence v3.0
+
+Contains public sector information licensed under the Open Government
+Licence v3.0. Crown copyright.
+
+The Open Government Licence (OGL) for public sector information permits
+copying, publishing, distributing, transmitting, adapting and exploiting
+the information commercially and non-commercially, provided the source is
+acknowledged: "Contains public sector information licensed under the Open
+Government Licence v3.0", with a link to the licence where possible.
+
+Full licence text: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+
+Source material: UK Government Digital and Data Profession Capability
+Framework, https://understand-digital-data-roles-skills.service.gov.uk/
+(retrieved Dec 28, 2026). Wingman's rubrics paraphrase its structure and
+skill names; descriptors are Wingman's wording.

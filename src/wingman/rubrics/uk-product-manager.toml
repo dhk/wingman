@@ -1,0 +1,215 @@
+# UK Government Product Manager (Digital & Data Framework, paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "uk-product-manager"
+title   = "UK Government Product Manager (Digital & Data Framework, paraphrased)"
+version = "framework-updated-2026-11-27"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "OGL-3.0"
+license_file = "licenses/uk-ogl/LICENSE.txt"
+attribution  = "Contains public sector information licensed under the Open Government Licence v3.0 (Crown copyright)"
+sources = [
+  "https://understand-digital-data-roles-skills.service.gov.uk/role/product-manager — UK Government Digital and Data Profession Capability Framework, role updated Feb 28, 2025, verified live Dec 28, 2026",
+  "Contains public sector information licensed under the Open Government Licence v3.0",
+]
+disclaimer = "Structure and skill names from the UK Government Digital and Data Profession Capability Framework, paraphrased by Wingman. Contains public sector information licensed under the Open Government Licence v3.0. Crown copyright. The UK Government does not endorse this tool. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "user_insights"
+name = "Applying User-Centred Insights"
+asks = "Using user research and insight to define problems"
+probe = "When did user evidence overturn your roadmap?"
+signals = [
+  "user research",
+  "user needs",
+  "user insights",
+  "discovery research",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Engages users and stakeholders to identify needs (Working)."
+
+  [[dimension.rungs]]
+  level      = "Product manager"
+  descriptor = "Uses insight to agree priorities with the team (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Champions user evidence in senior discussions (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Lead PM"
+  descriptor = "Sets insight practice across product teams (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Head of product"
+  descriptor = "Owns user-centred strategy for a portfolio (Expert)."
+
+[[dimension]]
+id   = "product_management"
+name = "Product Management"
+asks = "Roadmapping, prioritisation and evidence-based decisions"
+probe = "What did you deprioritise, and how did you defend it?"
+signals = [
+  "roadmap",
+  "prioritisation",
+  "backlog",
+  "evidence-based decision",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Creates actionable goals for a feature area (Working)."
+
+  [[dimension.rungs]]
+  level      = "Product manager"
+  descriptor = "Prioritised roadmap; validates what adds value (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Sets strategy and roadmap across multiple teams (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Lead PM"
+  descriptor = "Coaches PMs; owns roadmap quality across teams (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Head of product"
+  descriptor = "Owns portfolio strategy and investment choices (Expert)."
+
+[[dimension]]
+id   = "outcomes_value"
+name = "Managing Product Outcomes & Value for Money"
+asks = "Measuring outcomes and balancing value against cost"
+probe = "Which metric proved value, and what did it cost to move?"
+signals = [
+  "success metrics",
+  "value for money",
+  "business case",
+  "benefits realisation",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Describes value and expected benefits (Awareness)."
+
+  [[dimension.rungs]]
+  level      = "Product manager"
+  descriptor = "Estimates value; compares effort to benefit (Working)."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Leads outcome measurement; data-driven improvement (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Lead PM"
+  descriptor = "Owns outcome frameworks across teams (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Head of product"
+  descriptor = "Owns portfolio value and investment cases (Expert)."
+
+[[dimension]]
+id   = "life_cycle"
+name = "Life Cycle Management"
+asks = "Managing products through discovery to retirement"
+probe = "When did you retire or pivot a product, and why?"
+signals = [
+  "life cycle",
+  "retirement of a service",
+  "continuous improvement",
+  "service standards",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Explains life cycle phases (Awareness)."
+
+  [[dimension.rungs]]
+  level      = "Product manager"
+  descriptor = "Manages delivery across phases with support (Working)."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Decides phase transitions, including stopping (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Lead PM"
+  descriptor = "Owns life cycle decisions across products (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Head of product"
+  descriptor = "Owns portfolio life cycle strategy (Expert)."
+
+[[dimension]]
+id   = "leadership_stakeholders"
+name = "Product Leadership & Stakeholders"
+asks = "Leading product practice and stakeholder relationships"
+probe = "Which stakeholder relationship did you repair, and how?"
+signals = [
+  "stakeholder management",
+  "product leadership",
+  "community of practice",
+  "consensus",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Builds stakeholder relationships with support (Working)."
+
+  [[dimension.rungs]]
+  level      = "Product manager"
+  descriptor = "Manages stakeholder communications and consensus (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Represents product to senior stakeholders; coaches PMs (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Lead PM"
+  descriptor = "Leads product community and senior stakeholder strategy (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Head of product"
+  descriptor = "Owns product profession leadership for an organisation (Expert)."
+
+[[dimension]]
+id   = "agile_lean"
+name = "Agile and Lean Practices"
+asks = "Delivery methods, experimentation and reflective practice"
+probe = "What experiment changed how your team delivers?"
+signals = [
+  "agile delivery",
+  "lean practices",
+  "experimentation",
+  "retrospective",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate PM"
+  descriptor = "Applies Agile principles in practice (Working)."
+
+  [[dimension.rungs]]
+  level      = "Product manager"
+  descriptor = "Selects delivery methods; encourages experimentation (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Senior PM"
+  descriptor = "Improves delivery practice across teams (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Lead PM"
+  descriptor = "Sets delivery practice for product teams (Expert)."
+
+  [[dimension.rungs]]
+  level      = "Head of product"
+  descriptor = "Owns delivery culture for a portfolio (Expert)."

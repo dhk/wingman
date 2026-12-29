@@ -1,0 +1,135 @@
+# Sourcegraph Account Executive Framework (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "sourcegraph-account-executive"
+title   = "Sourcegraph Account Executive Framework (paraphrased)"
+version = "handbook-retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "Apache-2.0"
+license_file = "licenses/sourcegraph-handbook/LICENSE"
+attribution  = "Sourcegraph handbook, Apache License 2.0"
+sources = [
+  "https://github.com/sourcegraph/handbook/blob/main/content/departments/sales/career-development/ae-framework.md — Sourcegraph handbook AE framework, verified live Dec 28, 2026",
+  "https://github.com/sourcegraph/handbook/blob/main/content/departments/sales/career-development/ae-competencies.md — AE competency framework",
+]
+disclaimer = "Structure and levels from Sourcegraph's handbook (Apache-2.0), paraphrased by Wingman; quota figures omitted as company-specific and dated. Sourcegraph does not endorse this tool. Levels are segment-named and do not map onto other employers' ladders. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "segment_scope"
+name = "Segment & Territory Scope"
+asks = "Customer segment and territory complexity owned"
+probe = "What segment and territory complexity have you carried?"
+signals = [
+  "enterprise accounts",
+  "mid-market",
+  "strategic accounts",
+  "territory",
+]
+
+  [[dimension.rungs]]
+  level      = "Mid-market (P3)"
+  descriptor = "Owns mid-market territory."
+
+  [[dimension.rungs]]
+  level      = "Enterprise (P4)"
+  descriptor = "Owns enterprise accounts."
+
+  [[dimension.rungs]]
+  level      = "Sr. Enterprise (P5)"
+  descriptor = "Owns complex enterprise territory."
+
+  [[dimension.rungs]]
+  level      = "Strategic (P6)"
+  descriptor = "Owns the largest strategic accounts."
+
+[[dimension]]
+id   = "sales_execution"
+name = "Sales Execution"
+asks = "Pipeline, qualification, deal execution and closing"
+probe = "Walk me through your hardest closed deal."
+signals = [
+  "pipeline generation",
+  "qualification",
+  "closed deals",
+  "closed-won",
+]
+
+  [[dimension.rungs]]
+  level      = "Mid-market (P3)"
+  descriptor = "Runs full sales cycle in segment."
+
+  [[dimension.rungs]]
+  level      = "Enterprise (P4)"
+  descriptor = "Runs multi-stakeholder enterprise cycles."
+
+  [[dimension.rungs]]
+  level      = "Sr. Enterprise (P5)"
+  descriptor = "Leads complex, multi-threaded deals."
+
+  [[dimension.rungs]]
+  level      = "Strategic (P6)"
+  descriptor = "Leads company-defining strategic deals."
+
+[[dimension]]
+id   = "attainment_gate"
+name = "Attainment & Promotion Gate"
+asks = "Sustained attainment against quota as promotion evidence"
+probe = "What does your attainment record look like over time?"
+signals = [
+  "attainment record",
+  "quota performance",
+  "sales results",
+  "revenue closed",
+]
+
+  [[dimension.rungs]]
+  level      = "Mid-market (P3)"
+  descriptor = "Meets attainment expectations in segment."
+
+  [[dimension.rungs]]
+  level      = "Enterprise (P4)"
+  descriptor = "Sustained attainment at enterprise level."
+
+  [[dimension.rungs]]
+  level      = "Sr. Enterprise (P5)"
+  descriptor = "Sustained attainment on complex territory."
+
+  [[dimension.rungs]]
+  level      = "Strategic (P6)"
+  descriptor = "Sustained attainment on strategic accounts."
+
+[[dimension]]
+id   = "account_growth"
+name = "Manage & Grow"
+asks = "Expanding and retaining customer relationships"
+probe = "How did an account grow under your ownership?"
+signals = [
+  "account expansion",
+  "renewals",
+  "customer growth",
+  "multi-threading",
+]
+
+  [[dimension.rungs]]
+  level      = "Mid-market (P3)"
+  descriptor = "Grows accounts within segment."
+
+  [[dimension.rungs]]
+  level      = "Enterprise (P4)"
+  descriptor = "Expands enterprise relationships."
+
+  [[dimension.rungs]]
+  level      = "Sr. Enterprise (P5)"
+  descriptor = "Drives expansion across business units."
+
+  [[dimension.rungs]]
+  level      = "Strategic (P6)"
+  descriptor = "Shapes strategic customer partnerships."
