@@ -2234,7 +2234,7 @@ def carve_off_persona(persona: str, target_dir: str) -> str:
 @server.tool()
 def relationship_objective(
     action: str,
-    person: str,
+    person: str = "",
     goal: str = "",
     thesis: str = "",
     next_move: str = "",
@@ -2249,8 +2249,10 @@ def relationship_objective(
     The interview protocol below applies unchanged.
 
     action is 'show' (the current triple), 'review' (the interview packet:
-    current triple, if any, plus the three question areas), or 'save'
-    (replace the triple with goal/thesis/next_move). This is the source of
+    current triple, if any, plus the three question areas), 'save'
+    (replace the triple with goal/thesis/next_move), or 'list' (every
+    person's objective, most quiet first, with days since the last logged
+    interaction; read-only, no name needed). This is the source of
     truth for the relationship: any proposal you make about this person
     must cite it plus evidence (their writing, logged interactions via
     relationship_log) — never a free-floating judgment about what they
@@ -2273,6 +2275,7 @@ def relationship_objective(
         load_objective,
         render_interview,
         render_objective,
+        render_objective_list,
         save_objective,
     )
     from wingman.application.subjects import (
@@ -2291,6 +2294,10 @@ def relationship_objective(
     try:
         kind = parse_kind(subject_kind)
         with Storage(config.db_path) as storage:
+            if action == "list":
+                if kind is not SubjectKind.PERSON:
+                    return "action='list' covers people's objectives only (#462)."
+                return render_objective_list(storage)
             if kind is not SubjectKind.PERSON:
                 subject = resolve_subject(kind, person, storage)
                 if action == "show":
@@ -2306,7 +2313,7 @@ def relationship_objective(
                 if action == "save":
                     view = save_subject_objective(subject, goal, thesis, next_move, storage)
                     return f"Saved.\n{render_subject_objective(view)}"
-                return f"unknown action {action!r}; use show, review, or save."
+                return f"unknown action {action!r}; use show, review, save, or list."
             if action == "show":
                 who, objective = load_objective(person, storage)
                 if objective is None:
@@ -2328,7 +2335,7 @@ def relationship_objective(
                 )
     except IngestError as exc:
         return f"relationship objective {action} failed: {exc}"
-    return f"unknown action {action!r}; use show, review, or save."
+    return f"unknown action {action!r}; use show, review, save, or list."
 
 
 @server.tool()
@@ -3954,18 +3961,28 @@ def people_manage(action: str, name: str, new_name: str = "") -> str:
 
 
 @server.tool()
-def people_list(watched_only: bool = False) -> str:
-    """List watchlist people; watched_only limits to those with at least one source."""
+def people_list(watched_only: bool = False, warmest: bool = False) -> str:
+    """List watchlist people; watched_only limits to those with at least one source.
+
+    Each line ends with the person's warmth label, score and the signals that
+    produced it (deterministic, RFC-020). warmest=True orders by score,
+    highest first, to answer "who are my warmest people at Acme?" (#599).
+    """
+    from wingman.application.warmth import assess_all
+
     config = _ready_config()
     if config is None:
         return _NOT_INITIALIZED
     with Storage(config.db_path) as storage:
-        people = storage.list_people()
-    people = [person for person in people if not is_company_anchor(person)]
+        everyone = storage.list_people()
+    warmth = assess_all(everyone)
+    people = [person for person in everyone if not is_company_anchor(person)]
     if watched_only:
         people = [person for person in people if person.sources]
     if not people:
         return "No people yet — add one with people_add."
+    if warmest:
+        people.sort(key=lambda person: -warmth[person.person_id].score)
     lines = []
     for person in people:
         where = ", ".join(part for part in (person.position, person.company) if part)
@@ -3973,7 +3990,9 @@ def people_list(watched_only: bool = False) -> str:
         detail = f" ({where})" if where else ""
         linkedin = f"  {person.linkedin_url}" if person.linkedin_url else ""
         feed = f"  [{sources}]" if sources else ""
-        lines.append(f"{person.name}{detail}{linkedin}{feed}")
+        lines.append(
+            f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
+        )
     return "\n".join([*lines, f"{len(people)} people."])
 
 
@@ -5509,14 +5528,16 @@ def people_brief(name: str, purpose: str = "introduction", refresh: bool = False
         valid = ", ".join(entry.value for entry in OutreachPurpose)
         return f"unknown purpose {purpose!r}; use one of: {valid}."
     from wingman.application.relationship import render_relationship_context
+    from wingman.application.warmth import assess_warmth
 
     with Storage(config.db_path) as storage:
         found = _find_person(storage, name)
         if isinstance(found, str):
             return found
         person = found
+        warmth = assess_warmth(person, storage.list_people())
         context = render_relationship_context(person, storage)
-        context_suffix = f"\n\n{context}" if context else ""
+        context_suffix = f"\n\nWarmth: {warmth.summary}" + (f"\n\n{context}" if context else "")
         if not refresh:
             stored = storage.get_outreach_brief(person.person_id)
             if stored is not None:

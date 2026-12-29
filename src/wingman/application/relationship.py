@@ -129,6 +129,48 @@ def render_objective(person: Person, objective: RelationshipObjective) -> str:
     )
 
 
+def _interaction_times(person: Person, storage: Storage) -> list[datetime]:
+    """When each interaction with this person happened, including ones logged
+    against someone else with a link to them (the relationship_log 'links' path)."""
+    from wingman.application.subjects import timeline
+    from wingman.domain.subject import SubjectKind, SubjectRef
+
+    ref = SubjectRef(kind=SubjectKind.PERSON, subject_id=person.person_id, label=person.name)
+    return [entry.happened_at for entry in timeline(ref, storage)]
+
+
+def render_objective_list(storage: Storage, now: datetime | None = None) -> str:
+    """Every relationship objective, most neglected first (#462).
+
+    Read-only. days_quiet counts from the newest relationship_log entry for
+    that person, or from when the objective was first set if nothing has
+    been logged since, so a live commitment shows how long it has gone
+    without an interaction, not only how long since its wording changed.
+    """
+    now = now or datetime.now(UTC)
+    rows: list[tuple[int, str]] = []
+    for objective in storage.list_objectives():
+        person = storage.get_person(objective.person_id)
+        if person is None:
+            continue
+        logged = _interaction_times(person, storage)
+        last = max(logged) if logged else None
+        quiet = (now - (last or objective.created_at)).days
+        since = f"last logged {last.date().isoformat()}" if last else "nothing logged yet"
+        text = (
+            f"- {person.name}: {quiet} day(s) quiet ({since}; objective updated "
+            f"{objective.updated_at.date().isoformat()})\n"
+            f"  Goal: {objective.goal}\n  Next move: {objective.next_move}"
+        )
+        rows.append((quiet, text))
+    if not rows:
+        return "No relationship objectives yet."
+    rows.sort(key=lambda row: row[0], reverse=True)
+    return f"Relationship objectives ({len(rows)}), most quiet first:\n" + "\n".join(
+        text for _, text in rows
+    )
+
+
 def render_interview(name: str, storage: Storage) -> str:
     """The interview packet: current triple (if any) plus the three areas —
     for either seeding a first objective or revising an existing one."""

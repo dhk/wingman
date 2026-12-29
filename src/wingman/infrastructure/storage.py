@@ -1768,10 +1768,17 @@ class Storage:
         return RelationshipObjective.model_validate_json(row[0]) if row else None
 
     def list_objectives(self) -> list[RelationshipObjective]:
+        """Every objective, owned by its relational person_id: a merge moves the
+        column, not the serialized payload, so the column is the truth."""
         cursor = self._conn.execute(
-            "SELECT payload FROM relationship_objectives ORDER BY updated_at"
+            "SELECT person_id, payload FROM relationship_objectives ORDER BY updated_at"
         )
-        return [RelationshipObjective.model_validate_json(row[0]) for row in cursor.fetchall()]
+        return [
+            RelationshipObjective.model_validate_json(payload).model_copy(
+                update={"person_id": person_id}
+            )
+            for person_id, payload in cursor.fetchall()
+        ]
 
     def delete_objective(self, person_id: str) -> bool:
         cursor = self._conn.execute(

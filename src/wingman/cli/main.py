@@ -2105,14 +2105,20 @@ def people_list(
     watched: bool = typer.Option(
         False, "--watched", help="Only people with at least one source configured."
     ),
+    warmest: bool = typer.Option(
+        False, "--warmest", help="Order by warmth score, highest first (#599)."
+    ),
 ) -> None:
-    """List people on the watchlist."""
+    """List people on the watchlist, each with their warmth label and the signals behind it."""
     configure_logging()
+    from wingman.application.warmth import assess_all
+
     config = load_config()
     _require_workspace(config, "listed")
     with Storage(config.db_path) as storage:
-        people = storage.list_people()
-    people = [person for person in people if not is_company_anchor(person)]
+        everyone = storage.list_people()
+    warmth = assess_all(everyone)
+    people = [person for person in everyone if not is_company_anchor(person)]
     if watched:
         people = [person for person in people if person.sources]
     if not people:
@@ -2121,13 +2127,17 @@ def people_list(
             "export with 'wingman people import-connections'."
         )
         return
+    if warmest:
+        people.sort(key=lambda person: -warmth[person.person_id].score)
     for person in people:
         where = ", ".join(part for part in (person.position, person.company) if part)
         sources = person.sources
         feed = f"  [{', '.join(source.url for source in sources)}]" if sources else ""
         detail = f"  ({where})" if where else ""
         linkedin = f"  {person.linkedin_url}" if person.linkedin_url else ""
-        typer.echo(f"{person.name}{detail}{linkedin}{feed}")
+        typer.echo(
+            f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
+        )
     typer.echo(f"{len(people)} people.")
 
 
@@ -2506,10 +2516,15 @@ def people_brief(
         typer.echo(f"unknown purpose {purpose!r}; use one of: {valid}.", err=True)
         raise typer.Exit(code=1) from None
     from wingman.application.relationship import render_relationship_context
+    from wingman.application.warmth import assess_warmth
 
     with Storage(config.db_path) as storage:
         person = _resolve_person(storage, name, "drafted")
-        context = render_relationship_context(person, storage)
+        warmth = assess_warmth(person, storage.list_people())
+        context = f"Warmth: {warmth.summary}"
+        relationship = render_relationship_context(person, storage)
+        if relationship:
+            context = f"{context}\n\n{relationship}"
         if not refresh:
             stored = storage.get_outreach_brief(person.person_id)
             if stored is not None:
@@ -6984,6 +6999,18 @@ def _non_person_subject(kind: str, name: str, storage: Storage) -> SubjectRef | 
     if subject_kind is SubjectKind.PERSON:
         return None
     return resolve_subject(subject_kind, name, storage)
+
+
+@objective_app.command("list")
+def objective_list() -> None:
+    """List every relationship objective, most quiet first (read-only, #462)."""
+    configure_logging()
+    from wingman.application.relationship import render_objective_list
+
+    config = load_config()
+    _require_workspace(config, "listed")
+    with Storage(config.db_path) as storage:
+        typer.echo(render_objective_list(storage))
 
 
 @objective_app.command("show")

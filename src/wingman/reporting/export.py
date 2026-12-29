@@ -19,14 +19,14 @@ from __future__ import annotations
 
 import html
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from wingman.application.dossier import build_company_dossier
 from wingman.application.ingest import IngestError
 from wingman.application.similarity import company_key, similar_people
-from wingman.domain.person import ExternalDocument, FeedAttribution, Person, PersonOrigin
+from wingman.application.warmth import assess_warmth, shared_company_connections
+from wingman.domain.person import ExternalDocument, FeedAttribution, Person
 from wingman.domain.profile import ItemStatus, ProfileItemKind
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.logs import get_logger
@@ -198,41 +198,6 @@ def _e(text: str) -> str:
 
 def _link(url: str, label: str | None = None) -> str:
     return f'<a class="meta-link" href="{_e(url)}">{_e(label or url)}</a>'
-
-
-@dataclass(frozen=True)
-class WarmthSignal:
-    """One named, independently auditable component of the warmth vector (RFC-020)."""
-
-    name: str
-    points: int
-    description: str
-
-
-def _warmth(person: Person, common_count: int) -> list[WarmthSignal]:
-    """Deterministic warmth signals — arithmetic over what the workspace actually
-    knows, decomposed so each point names the signal behind it (RFC-020) rather
-    than collapsing into one opaque score. No model call, no guessing.
-    """
-    signals: list[WarmthSignal] = []
-    if person.connected_on or person.origin is PersonOrigin.LINKEDIN_CONNECTIONS:
-        since = f" since {person.connected_on}" if person.connected_on else ""
-        signals.append(WarmthSignal("direct_connection", 2, f"direct connection{since}"))
-    if common_count:
-        points = 2 if common_count >= 3 else 1
-        plural = "s" if common_count != 1 else ""
-        signals.append(
-            WarmthSignal(
-                "shared_connections", points, f"{common_count} shared-company connection{plural}"
-            )
-        )
-    return signals
-
-
-def _warmth_label(signals: list[WarmthSignal]) -> tuple[int, str]:
-    score = sum(signal.points for signal in signals)
-    label = "cold" if score == 0 else "cool" if score == 1 else "warm" if score <= 3 else "hot"
-    return score, label
 
 
 def _write(directory: Path, filename: str, markdown: str) -> Path:
@@ -534,20 +499,12 @@ def export_person(
             f'<code>wingman people pov "{_e(person.name)}"</code>.</p>'
         )
 
-    common: list[Person] = []
-    if person.company:
-        key = company_key(person.company)
-        common = [
-            other
-            for other in storage.list_people()
-            if other.person_id != person.person_id
-            and other.origin is PersonOrigin.LINKEDIN_CONNECTIONS
-            and company_key(other.company or "") == key
-        ]
+    everyone = storage.list_people()
+    common = shared_company_connections(person, everyone)
 
     right: list[str] = ["<h2>Background</h2>"]
-    warmth_signals = _warmth(person, len(common))
-    score, warmth_label = _warmth_label(warmth_signals)
+    warmth = assess_warmth(person, everyone)
+    score, warmth_label, warmth_signals = warmth.score, warmth.label, warmth.signals
     dots = "●" * min(score, 4) + "○" * (4 - min(score, 4))
     right.append(f'<div class="warmth warmth-{warmth_label}">{dots} {warmth_label}</div>')
     signal_text = "; ".join(signal.description for signal in warmth_signals) or (
