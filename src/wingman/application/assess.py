@@ -36,9 +36,12 @@ from wingman.application.ingest import IngestError, RejectedItem
 from wingman.application.pov import CORPUS_PERSON_ID
 from wingman.application.values import new_captures_since
 from wingman.domain import SourceRecord
+from wingman.domain.extraction import ProposedPosting
 from wingman.domain.opportunity import (
+    NOT_PUBLISHED,
     FitVerdict,
     Opportunity,
+    PostingDetails,
     Requirement,
     RequirementAssessment,
 )
@@ -121,9 +124,38 @@ def _job_title(text: str, job_path: Path) -> str:
     return job_path.stem
 
 
+def _posting_details(
+    proposed: ProposedPosting | None, text: str, record: SourceRecord
+) -> PostingDetails:
+    """Keep only details found verbatim in the posting (#497).
+
+    A value the model gave that is not in the text is dropped to None
+    (unknown), never stored as fact. A pay band the model reported absent
+    becomes NOT_PUBLISHED, which is a fact about the posting.
+    """
+    folded = fold_whitespace(text).lower()
+
+    def verbatim(value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip() if fold_whitespace(value).lower() in folded else None
+
+    proposed = proposed or ProposedPosting()
+    band = proposed.comp_band
+    comp_band = NOT_PUBLISHED if band is None or not band.strip() else verbatim(band)
+    fetched = text.lstrip().startswith("Source: https://")
+    return PostingDetails(
+        title=verbatim(proposed.title),
+        company=verbatim(proposed.company),
+        location=verbatim(proposed.location),
+        comp_band=comp_band,
+        fetched_at=record.ingested_at if fetched else None,
+    )
+
+
 def _extract_requirements(
     text: str, record: SourceRecord, provider: ModelProvider
-) -> tuple[list[Requirement], list[RejectedItem], str]:
+) -> tuple[list[Requirement], list[RejectedItem], str, PostingDetails]:
     response = provider.complete(
         ModelRequest(system=REQUIREMENTS_SYSTEM_PROMPT, prompt=build_requirements_prompt(text))
     )
@@ -158,7 +190,8 @@ def _extract_requirements(
                 ],
             )
         )
-    return requirements, rejected, f"{response.provider}/{response.model}"
+    posting = _posting_details(proposal.posting, text, record)
+    return requirements, rejected, f"{response.provider}/{response.model}", posting
 
 
 def _validate_assessments(
@@ -296,7 +329,9 @@ def assess_job(
     record, reused = _persist_source(job_path, text, config, storage)
     title = _job_title(text, job_path)
 
-    requirements, rejected, extract_model = _extract_requirements(text, record, extract_provider)
+    requirements, rejected, extract_model, posting = _extract_requirements(
+        text, record, extract_provider
+    )
     if not requirements:
         raise IngestError(
             "no requirements survived evidence validation. The source record was "
@@ -318,6 +353,7 @@ def assess_job(
         next_action=_next_action(assessments),
         requirements=requirements,
         assessments=assessments,
+        posting=posting,
     )
     if existing is not None:
         opportunity = opportunity.model_copy(

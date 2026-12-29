@@ -239,3 +239,87 @@ def test_a_brief_carries_the_work_profiles_own_caveats_forward(workspace: Config
     markdown = report.brief_md_path.read_text(encoding="utf-8")
     assert "values-scoring-0" in markdown
     assert "wingman values --refresh --view work" in markdown
+
+
+def _with_posting(posting: dict[str, object]) -> TemplatedRecordedProvider:
+    raw = json.loads((FIXTURE / "requirements_response.json").read_text(encoding="utf-8"))
+    raw["posting"] = posting
+    return TemplatedRecordedProvider(json.dumps(raw))
+
+
+def test_assess_keeps_posting_details_found_in_the_text(workspace: Config) -> None:
+    """#497: company and title come off the page, verbatim, at assess time."""
+    _, assess = _providers()
+    extract = _with_posting(
+        {
+            "title": "Senior Data Engineer",
+            "company": "Acme Analytics",
+            "location": "Remote, US",  # not in the posting: dropped, not stored
+            "comp_band": None,  # the posting has no pay: a fact, recorded
+        }
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        opportunity = storage.get_opportunity(report.opportunity_id)
+    assert opportunity is not None and opportunity.posting is not None
+    posting = opportunity.posting
+    assert (posting.title, posting.company) == ("Senior Data Engineer", "Acme Analytics")
+    assert posting.location is None
+    assert posting.comp_band == "not published"
+    assert posting.fetched_at is None  # assessed from a file, not fetched
+
+
+def test_a_band_the_posting_does_not_state_is_unknown_not_invented(
+    workspace: Config, tmp_path: Path
+) -> None:
+    job = tmp_path / "job.md"
+    job.write_text(
+        "Source: https://jobs.example.com/1\n\n"
+        + (FIXTURE / "job.md").read_text(encoding="utf-8")
+        + "\nPay: $180,000 - $220,000 base.\n",
+        encoding="utf-8",
+    )
+    _, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        stated = assess_job(
+            job, workspace, storage, _with_posting({"comp_band": "$180,000 - $220,000"}), assess
+        )
+        got = storage.get_opportunity(stated.opportunity_id)
+    assert got is not None and got.posting is not None
+    assert got.posting.comp_band == "$180,000 - $220,000"
+    assert got.posting.fetched_at is not None  # archived by a fetch
+
+    with Storage(workspace.db_path) as storage:
+        invented = assess_job(
+            job, workspace, storage, _with_posting({"comp_band": "$300,000"}), assess
+        )
+        again = storage.get_opportunity(invented.opportunity_id)
+    assert again is not None and again.posting is not None
+    assert again.posting.comp_band is None
+
+
+def test_the_listing_shows_details_or_says_they_were_not_captured(workspace: Config) -> None:
+    from wingman.application.opportunities import (
+        list_opportunity_summaries,
+        render_opportunity_listing,
+    )
+
+    _, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(
+            FIXTURE / "job.md",
+            workspace,
+            storage,
+            _with_posting({"company": "Acme Analytics", "comp_band": None}),
+            assess,
+        )
+        listing = render_opportunity_listing(list_opportunity_summaries(storage, workspace))
+        assert "@ Acme Analytics" in listing and "pay: not published" in listing
+        old = storage.get_opportunity(report.opportunity_id)
+        assert old is not None
+        storage.save_opportunity(old.model_copy(update={"posting": None}))
+        listing = render_opportunity_listing(list_opportunity_summaries(storage, workspace))
+    assert "pay: not captured (assessed before #497)" in listing

@@ -55,6 +55,11 @@ class OpportunitySummary(BaseModel):
     stage_set_at: datetime | None
     pack_composed: bool
     answers_matched: int
+    # Read off the posting at assess time (#497); None when the role was
+    # assessed before that, since old assessments are not backfilled.
+    location: str | None = None
+    comp_band: str | None = None
+    details_captured: bool = False
 
 
 def _pack_composed(opportunity: Opportunity, config: Config) -> bool:
@@ -97,7 +102,10 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
     answers = storage.list_answers()
     summaries = []
     for opportunity in opportunities:
-        company = infer_company_from_title(opportunity.title, storage)
+        posting = opportunity.posting
+        company = (posting.company if posting else None) or infer_company_from_title(
+            opportunity.title, storage
+        )
         verdict_counts = {
             verdict.value: count
             for verdict, count in count_verdicts(opportunity.assessments).items()
@@ -119,6 +127,9 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
                 stage_set_at=staged[-1].happened_at if staged else None,
                 pack_composed=_pack_composed(opportunity, config),
                 answers_matched=answers_matched,
+                location=posting.location if posting else None,
+                comp_band=posting.comp_band if posting else None,
+                details_captured=posting is not None,
             )
         )
     return summaries
@@ -141,8 +152,13 @@ def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
         counts = " ".join(f"{key}:{value}" for key, value in summary.verdict_counts.items())
         pack = "pack composed (best-effort)" if summary.pack_composed else "no pack found"
         since = f" since {summary.stage_set_at.date().isoformat()}" if summary.stage_set_at else ""
+        if summary.details_captured:
+            place = f"  {summary.location}" if summary.location else ""
+            pay = f"  pay: {summary.comp_band or 'unknown'}"
+        else:
+            place, pay = "", "  pay: not captured (assessed before #497)"
         lines.append(
-            f"{summary.title}{where}  stage: {summary.stage}{since}  [{counts}]"
+            f"{summary.title}{where}{place}{pay}  stage: {summary.stage}{since}  [{counts}]"
             f"  next: {summary.next_action}"
             f"  assessed {summary.assessed_at.date().isoformat()}  {pack}"
             f"  answers~{summary.answers_matched} (approx)"

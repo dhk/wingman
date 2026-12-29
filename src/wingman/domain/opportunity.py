@@ -85,6 +85,26 @@ class RequirementAssessment(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
 
 
+NOT_PUBLISHED = "not published"
+
+
+class PostingDetails(BaseModel):
+    """What the posting itself said, captured when it was assessed (#497).
+
+    Every string is copied verbatim from the posting and checked against it;
+    a field the check could not find is None (unknown). comp_band is
+    NOT_PUBLISHED when the posting carries no pay at all, which is a fact
+    worth keeping, not a gap. fetched_at is set only for postings Wingman
+    fetched itself.
+    """
+
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    comp_band: str | None = None
+    fetched_at: datetime | None = None
+
+
 class Opportunity(BaseModel):
     """A role under consideration: requirements, fit assessment, status, next action.
 
@@ -100,6 +120,8 @@ class Opportunity(BaseModel):
     next_action: str
     requirements: list[Requirement]
     assessments: list[RequirementAssessment]
+    # None for anything assessed before #497; those are not backfilled.
+    posting: PostingDetails | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
