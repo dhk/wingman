@@ -240,6 +240,14 @@ def test_person_export_is_landscape_three_columns_with_links(workspace: Path) ->
     # warmth comes from the shared-company connection, never an email address
     assert 'class="warmth warmth-cool">●○○○ cool</div>' in text
     assert "1 shared-company connection" in text
+    # the export renders the same numbers people list and brief use (#599)
+    from wingman.application.warmth import assess_warmth
+
+    with Storage(config.db_path) as storage:
+        jane = next(p for p in storage.list_people() if p.name == "Jane Author")
+        warmth = assess_warmth(jane, storage.list_people())
+    assert warmth.label == "cool" and warmth.score == 1
+    assert f"{warmth.signals[0].description}</p>" in text
     # two-voice talking point and the never-sends panel
     assert "they argue" in text and "you wrote" in text
     assert "wingman never sends (RFC-006)" in text
