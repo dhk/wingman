@@ -22,7 +22,7 @@ triggers:
     reason: Layered agents, MCP and CLI surfaces, and a shared multi-tenant process do not fit one read; docs/DESIGN.md is the architecture document.
   adrs:
     applies: true
-    reason: docs/RFC.md is a ledger of decisions (RFC-001 to RFC-084) with alternatives and consequences.
+    reason: docs/RFC.md is a ledger of decisions (RFC-001 onward) with alternatives and consequences.
   agent-memory:
     applies: true
     reason: Agents return across sessions; AGENTS.md and CLAUDE.md hold rules and deployment facts.
@@ -53,9 +53,9 @@ triggers:
 exemptions: []
 
 last_audit:
-  revision: "21072c5"
-  date: "2026-09-28"
-  record: https://github.com/dhk/doc-watson-audit/tree/main/audits/dhk/wingman/2026-09-28
+  revision: "1b69158"
+  date: "2026-12-28"
+  record: https://github.com/dhk/doc-watson-audit/tree/main/audits/dhk/wingman/2026-12-28
 
 # What a sweep may do on divergence: issue-and-draft-pr, issue, or report.
 on_drift: issue-and-draft-pr

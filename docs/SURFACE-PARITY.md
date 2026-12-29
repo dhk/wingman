@@ -103,6 +103,10 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `keys validate` |  | Deliberately local credential administration; secrets are not MCP tool arguments. |
 | cli | `keys where` |  | Deliberately local credential administration; secrets are not MCP tool arguments. |
 | cli | `log` | `relationship_log` |  |
+| cli | `loop answer` | `loop_answer` | Same preview, confirm and exit transitions. |
+| cli | `loop list` | `loop_list` | Same catalogue and trust metadata. |
+| cli | `loop start` | `loop_start` | Same version-pinned start/resume card. |
+| cli | `loop validate` |  | Deliberately local authoring and CI validation of files; no remote arbitrary-path read tool. |
 | cli | `make-it-so` | `make_it_so` |  |
 | cli | `mcp status` |  | Deliberately local process management. |
 | cli | `mcp stop` |  | Deliberately local process control; stopping the serving process would sever the MCP call. |
@@ -255,6 +259,9 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `interview_react` | `interview` |  |
 | mcp | `interview_status` |  | Deliberately MCP interview-progress inspection; terminal interview remains an interactive capture wizard. |
 | mcp | `job_criteria` | `criteria review`, `criteria save`, `criteria show` |  |
+| mcp | `loop_answer` | `loop answer` | Same preview, confirm and exit transitions. |
+| mcp | `loop_list` | `loop list` | Same catalogue and trust metadata. |
+| mcp | `loop_start` | `loop start` | Same version-pinned start/resume card. |
 | mcp | `make_it_so` | `make-it-so`, `miso` |  |
 | mcp | `motd` | `motd history` |  |
 | mcp | `my_pov` | `pov` |  |
@@ -298,6 +305,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `tenant_admin` | `tenant oauth-invite`, `tenant oauth-invite-revoke`, `tenant oauth-invites`, `tenant oauth-pending` | Super-user only (`super_user_refusal`, #658): lists, reserves and revokes invites with preview/confirm; `approve` previews then admits via the optional root helper (RFC-086), else prints the `tenant oauth-approve` command. Never writes the registry itself. |
 | mcp | `tenant_url` | `tenant url` |  |
 | mcp | `tenant_urls` | `tenant urls` |  |
+| mcp | `transcript_sources` | `transcripts sources add`, `transcripts sources disconnect`, `transcripts sources list`, `transcripts sources remove`, `transcripts sources test`, `transcripts sources update` |  |
 | mcp | `usage` | `usage` | Tenant-scoped accounting read. |
 | mcp | `usage_all_tenants` | `usage` | Cross-tenant read-only accounting: operator-gated, owner-approved (2026-10-16); refused via operator_only_refusal for ordinary tenants, never tenant administration (RFC-068/RFC-084). |
 | mcp | `values_chart` | `values-chart` |  |
@@ -329,13 +337,3 @@ upload exists (Beads `wingman-m4l`). Transcript preview is read-only, and
 filing requires the preview's review hash and the person's full name. Opportunity
 listing shares its application renderer across CLI and MCP. Reciprocal mappings
 are mechanically checked; their semantic accuracy still needs review.
-
-| cli | `loop list` | `loop_list` | Same catalogue and trust metadata. |
-| cli | `loop start` | `loop_start` | Same version-pinned start/resume card. |
-| cli | `loop answer` | `loop_answer` | Same preview, confirm and exit transitions. |
-| mcp | `loop_list` | `loop list` | Same catalogue and trust metadata. |
-| mcp | `loop_start` | `loop start` | Same version-pinned start/resume card. |
-| mcp | `loop_answer` | `loop answer` | Same preview, confirm and exit transitions. |
-
-| cli | `loop validate` |  | Deliberately local authoring and CI validation of files; no remote arbitrary-path read tool. |
-| mcp | `transcript_sources` | `transcripts sources add`, `transcripts sources disconnect`, `transcripts sources list`, `transcripts sources remove`, `transcripts sources test`, `transcripts sources update` |  |
