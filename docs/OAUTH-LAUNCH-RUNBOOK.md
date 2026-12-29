@@ -171,6 +171,9 @@ Retire an existing capability token only after all of these are true:
 4. Run `sudo /home/wingman-shared/.local/bin/wingman tenant retire-url <slug> --identities <map>`, then
    `wingman tenant reload` (SIGHUP). The old MCP/UI URL now gets exactly the
    unknown-token response; OAuth remains enabled. No token is rotated/deleted.
+   An SSE stream already open on the old URL stays open until the client
+   disconnects, but it only carries messages from the server: every tool call
+   is a new request, checked again, so nothing more can run on that URL (#643).
 5. Keep the identity-map backup through the next successful cycle, then delete
    it. Roll back with `sudo /home/wingman-shared/.local/bin/wingman tenant retire-url <slug> --undo --identities <map>` and
    reload: the original capability URL works again.
