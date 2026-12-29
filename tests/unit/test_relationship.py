@@ -16,6 +16,7 @@ from wingman.application.relationship import (
     render_log,
     render_log_entry,
     render_objective,
+    render_objective_list,
     render_relationship_context,
     save_objective,
 )
@@ -131,6 +132,11 @@ def test_mcp_relationship_objective_tool(workspace: Config) -> None:
     assert "Saved" in saved and "Brandon Galang" in saved
     shown = relationship_objective(action="show", person="Brandon Galang")
     assert GOAL in shown and NEXT_MOVE in shown
+    listed = relationship_objective(action="list")  # no name needed (#462)
+    assert "Brandon Galang: 0 day(s) quiet" in listed and NEXT_MOVE in listed
+    assert "people's objectives only" in relationship_objective(
+        action="list", subject_kind="company"
+    )
     # protocol rides the docstring (RFC-025/030/031/035/036 convention)
     assert "AskUserQuestion" in (relationship_objective.__doc__ or "")
     assert "never save wording they have not seen" in (relationship_objective.__doc__ or "")
@@ -348,3 +354,38 @@ def test_people_brief_footer_cites_relationship_context(workspace: Config) -> No
     assert "stored brief" in result
     assert GOAL in result and THESIS in result and LOG_NOTE in result
     assert "cite this, don't invent" in result
+
+
+def test_objectives_list_without_a_name_most_quiet_first(workspace: Config) -> None:
+    """#462: every objective is enumerable, quiet time from the newest log entry."""
+    from datetime import UTC, datetime, timedelta
+
+    with Storage(workspace.db_path) as storage:
+        assert render_objective_list(storage) == "No relationship objectives yet."
+        add_person("Brandon Galang", storage)
+        add_person("Ishana Gupta", storage)
+        save_objective("Brandon Galang", GOAL, THESIS, NEXT_MOVE, storage)
+        save_objective("Ishana Gupta", GOAL, THESIS, "Send the eval write-up.", storage)
+        log_interaction("Ishana Gupta", "Coffee; she asked for the write-up.", workspace, storage)
+        later = datetime.now(UTC) + timedelta(days=30)
+        listing = render_objective_list(storage, now=later)
+    assert listing.startswith("Relationship objectives (2), most quiet first:")
+    # Both are 30 days quiet; Ishana's newest log entry is the clock, not her objective.
+    assert "Brandon Galang: 30 day(s) quiet (nothing logged yet" in listing
+    assert "Ishana Gupta: 30 day(s) quiet (last logged" in listing
+    assert "Next move: Send the eval write-up." in listing
+    assert NEXT_MOVE in listing
+
+
+def test_objectives_list_counts_from_the_newest_log_entry(workspace: Config) -> None:
+    """A year-old objective logged today is 0 days quiet, not 365."""
+    from datetime import UTC, datetime, timedelta
+
+    with Storage(workspace.db_path) as storage:
+        add_person("Brandon Galang", storage)
+        saved = save_objective("Brandon Galang", GOAL, THESIS, NEXT_MOVE, storage)
+        year_ago = datetime.now(UTC) - timedelta(days=365)
+        storage.save_objective(saved.model_copy(update={"created_at": year_ago}))
+        assert "365 day(s) quiet" in render_objective_list(storage)
+        log_interaction("Brandon Galang", "Paired on evals.", workspace, storage)
+        assert "Brandon Galang: 0 day(s) quiet (last logged" in render_objective_list(storage)

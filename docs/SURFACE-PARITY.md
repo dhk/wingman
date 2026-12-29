@@ -111,6 +111,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `motd history` | `motd` |  |
 | cli | `motd set` |  | Deliberately local operator broadcast configuration/diagnostics; tenant MCP tools cannot perform this operation. |
 | cli | `motd show` |  | Deliberately local operator broadcast configuration/diagnostics; tenant MCP tools cannot perform this operation. |
+| cli | `objective list` | `relationship_objective` |  |
 | cli | `objective review` | `relationship_objective` |  |
 | cli | `objective save` | `relationship_objective` |  |
 | cli | `objective show` | `relationship_objective` |  |
@@ -284,7 +285,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `qa_capture` | `qa` |  |
 | mcp | `qotd` | `qotd answer`, `qotd answers`, `qotd show` |  |
 | mcp | `relationship_log` | `log`, `people log` |  |
-| mcp | `relationship_objective` | `objective review`, `objective save`, `objective show` |  |
+| mcp | `relationship_objective` | `objective list`, `objective review`, `objective save`, `objective show` |  |
 | mcp | `resolve_requirement` |  | Deliberately MCP evidence clarification for an assessed requirement; no matching CLI operation. |
 | mcp | `rubrics` | `rubrics` |  |
 | mcp | `search` | `search` |  |
