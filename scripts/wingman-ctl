@@ -175,26 +175,19 @@ cmd_stop_all() {
 
 refresh_own_cli() {
   # This account's own CLI: what an operator actually types ('motd', 'qotd',
-  # 'keys'). Pull, regenerate the changelog, reinstall from the pinned lock.
+  # 'keys'). Pull, then reinstall from the pinned lock.
   # Touches no running process — callers decide what (if anything) to stop.
   say "→ refreshing $REPO from github…"
-  # Discard any local regeneration of changelog_data.py left over from a
-  # PRIOR run of this same command (below) — safe to drop unconditionally,
-  # since it gets rebuilt fresh moments after this pull anyway. Without
-  # this, a leftover uncommitted regeneration makes 'git pull --ff-only'
-  # refuse to fast-forward the moment a new upstream commit also touches
-  # that file — every future pull after any merge, not a one-off (#249).
+  # Discard a local regeneration of changelog_data.py from before #730, when
+  # the file was still committed: the pull that stops tracking it would
+  # otherwise refuse to fast-forward over the local change (#249). Once the
+  # file is untracked this is a no-op; the reinstall below rebuilds it.
   ( cd "$REPO" && git checkout -- src/wingman/changelog_data.py 2>/dev/null || true )
   _fingerprint_before_pull="$(_self_fingerprint || true)"
   ( cd "$REPO" && git pull --ff-only ) || { say "pull failed — nothing was touched"; return 1; }
   reexec_if_self_changed "$_fingerprint_before_pull"
-  # Keeps the changelog from drifting silently (#202): regenerated fresh from
-  # THIS pull's history right before the wheel that ships it gets built.
-  # Best-effort — a checkout with a broken/absent git history (rare, but
-  # possible on a shallow or detached clone) must never block the upgrade
-  # itself over a data file nobody's waiting on.
-  ( cd "$REPO" && uv run python3 scripts/generate_changelog.py ) \
-    || say "  (changelog regeneration skipped — non-fatal, continuing)"
+  # The changelog is rebuilt from this pull's history by the package build
+  # itself (hatch_build.py, #730), so there is no separate step here.
   say "→ reinstalling…"
   # Pinned to $REPO's own uv.lock: an unconstrained 'uv tool install'
   # resolves fresh and silently deploys versions nothing tested (#302).

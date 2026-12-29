@@ -40,6 +40,13 @@ fallback-version = "0.0.0+unknown"
 [tool.hatch.build.targets.wheel]
 packages = ["src/wingman"]
 
+# changelog_data.py is written by hatch_build.py on every build and is not
+# committed (#730); 'artifacts' ships it despite the .gitignore entry.
+[tool.hatch.build]
+artifacts = ["src/wingman/changelog_data.py"]
+
+[tool.hatch.build.hooks.custom]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q -m 'not evaluation_live'"

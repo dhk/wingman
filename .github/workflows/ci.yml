@@ -9,10 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # fetch-depth: 0 — full history, not the default shallow clone.
-      # tests/unit/test_changelog_freshness.py (#202) walks git log to catch
-      # a stale src/wingman/changelog_data.py; a depth-1 checkout would make
-      # every run look infinitely stale (false positive) rather than
-      # actually checking against real history.
+      # src/wingman/changelog_data.py is generated from git log at build
+      # time (#730) and tests/unit/test_changelog_freshness.py checks it
+      # against that history; a depth-1 checkout would have neither.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -20,6 +19,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync
+      # uv sync's build writes it too; run explicitly so a cached build can
+      # never leave CI without the generated file (#730).
+      - run: uv run python scripts/generate_changelog.py
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
