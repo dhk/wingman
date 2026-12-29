@@ -103,6 +103,12 @@ class NewsReport(BaseModel):
     dropped_seen: int = 0
     titles: list[str] = Field(default_factory=list)
     keys: list[str] = Field(default_factory=list)
+    dates: list[str] = Field(default_factory=list)
+
+
+def news_date(item: NewsItem) -> str:
+    """The item's publish day as 'YYYY-MM-DD', or 'undated' (#549)."""
+    return item.published_at.date().isoformat() if item.published_at else "undated"
 
 
 def ordered_news(items: list[NewsItem]) -> list[NewsItem]:
@@ -232,4 +238,5 @@ def fetch_person_news(
         dropped_seen=dropped_seen,
         titles=[item.title for item in items],
         keys=[news_key(item.url) for item in items],
+        dates=[news_date(item) for item in items],
     )

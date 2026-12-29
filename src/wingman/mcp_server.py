@@ -5455,8 +5455,10 @@ def people_news(name: str, seen: str = "") -> str:
         return f"No recent news found for {report.query}."
     lines = [f"News for {report.query}:"]
     lines.extend(
-        f"{number}. {title}  [{key}]"
-        for number, (title, key) in enumerate(zip(report.titles, report.keys, strict=True), 1)
+        f"{number}. {title} ({when})  [{key}]"
+        for number, (title, when, key) in enumerate(
+            zip(report.titles, report.dates, report.keys, strict=True), 1
+        )
     )
     summary = f"{report.stored} items stored"
     dropped_bits = []
