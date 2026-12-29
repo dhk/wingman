@@ -339,3 +339,32 @@ def test_a_punctuation_only_company_is_never_matched(workspace: Config) -> None:
         add_person("Dot Person", storage, company="..", position="Unknown")
         assert infer_company_from_title("Regional Director - AI Deployment", storage) is None
         assert infer_company_from_title("Head of Data .. Strategy", storage) is None
+
+
+def test_an_unreadable_pack_dir_is_reported_not_raised_or_called_absent(
+    workspace: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex on #736: Path.is_file() raises on EACCES, which took down the
+    whole listing. The container runs as root, so the denial is simulated."""
+    locked = tmp_path / "locked-packs"
+    with Storage(workspace.db_path) as storage:
+        _seed(
+            storage, "Staff MLE at Acme", "r1", datetime(2026, 1, 1, tzinfo=UTC), [FitVerdict.MET]
+        )
+        _seed(storage, "Head of Data at Woven", "r2", datetime(2026, 1, 2, tzinfo=UTC), [])
+        build_application_pack("staff mle", workspace, storage, out_dir=locked)
+
+        real_stat = Path.stat
+
+        def denied(self: Path, *args: object, **kwargs: object) -> object:
+            if self.is_relative_to(locked):
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_stat(self, *args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(Path, "stat", denied)
+        summaries = list_opportunity_summaries(storage, workspace)
+
+    staff = next(summary for summary in summaries if summary.title.startswith("Staff"))
+    assert len(summaries) == 2  # the other opportunity still lists
+    assert (staff.pack_composed, staff.pack_unreadable) == (False, True)
+    assert "cannot read where it was written" in render_opportunity_listing([staff])

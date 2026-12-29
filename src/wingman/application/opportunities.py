@@ -32,6 +32,7 @@ from wingman.application.opportunity_lifecycle import current_stage
 from wingman.application.similarity import company_key, infer_company_from_title
 from wingman.domain.answer import AnswerRecord
 from wingman.domain.opportunity import Opportunity, count_verdicts
+from wingman.infrastructure.broadcast import permission_problem
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.storage import Storage
 
@@ -56,6 +57,8 @@ class OpportunitySummary(BaseModel):
     pack_composed: bool
     answers_matched: int
     answers_linked: int = 0
+    # A pack is recorded but this account cannot read where it was written.
+    pack_unreadable: bool = False
     # Read off the posting at assess time (#497); None when the role was
     # assessed before that, since old assessments are not backfilled.
     location: str | None = None
@@ -63,12 +66,26 @@ class OpportunitySummary(BaseModel):
     details_captured: bool = False
 
 
-def _pack_composed(opportunity: Opportunity, storage: Storage) -> bool:
-    """Is a pack recorded for this opportunity still on disk? (#498)"""
-    return any(
-        Path(path).is_file()
-        for path in storage.list_opportunity_pack_paths(opportunity.opportunity_id)
-    )
+def _pack_state(opportunity: Opportunity, storage: Storage) -> tuple[bool, bool]:
+    """(composed, unreadable) for the packs recorded for this opportunity (#498).
+
+    composed: a recorded pack file is on disk. unreadable: one is recorded
+    where this account cannot look (a custom --out-dir it lost access to).
+    Absent is not unreadable (AGENTS.md), and Path.is_file() raises on
+    EACCES, so the check goes through permission_problem() first; one
+    unreachable pack never takes down the whole listing.
+    """
+    composed = unreadable = False
+    for recorded in storage.list_opportunity_pack_paths(opportunity.opportunity_id):
+        path = Path(recorded)
+        if permission_problem(path) is not None:
+            unreadable = True
+            continue
+        try:
+            composed = composed or path.is_file()
+        except OSError:
+            unreadable = True
+    return composed, unreadable
 
 
 def _answer_matches(record: AnswerRecord, opportunity: Opportunity, company: str | None) -> bool:
@@ -115,6 +132,7 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
             for record in answers
             if not record.opportunity_id and _answer_matches(record, opportunity, company)
         )
+        pack_composed, pack_unreadable = _pack_state(opportunity, storage)
         events = storage.list_opportunity_events(opportunity.opportunity_id)
         staged = [event for event in events if event.stage is not None]
         summaries.append(
@@ -127,7 +145,8 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
                 assessed_at=opportunity.created_at,
                 stage=current_stage(events).value,
                 stage_set_at=staged[-1].happened_at if staged else None,
-                pack_composed=_pack_composed(opportunity, storage),
+                pack_composed=pack_composed,
+                pack_unreadable=pack_unreadable,
                 answers_matched=answers_matched,
                 answers_linked=answers_linked,
                 location=posting.location if posting else None,
@@ -153,7 +172,12 @@ def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
     for summary in summaries:
         where = f" @ {summary.company}" if summary.company else ""
         counts = " ".join(f"{key}:{value}" for key, value in summary.verdict_counts.items())
-        pack = "pack composed" if summary.pack_composed else "no pack recorded"
+        if summary.pack_composed:
+            pack = "pack composed"
+        elif summary.pack_unreadable:
+            pack = "pack recorded, but this account cannot read where it was written"
+        else:
+            pack = "no pack recorded"
         since = f" since {summary.stage_set_at.date().isoformat()}" if summary.stage_set_at else ""
         if summary.details_captured:
             place = f"  {summary.location}" if summary.location else ""
