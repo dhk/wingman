@@ -214,6 +214,7 @@ def build_application_pack(
     )
     path = directory / f"pack-{_slug(opportunity.title)}-{now.date().isoformat()}.md"
     path.write_text(markdown, encoding="utf-8")
+    storage.record_opportunity_pack(opportunity.opportunity_id, str(path), now)
     _logger.info(
         "pack title=%s company=%s fodder=%d path=%s",
         opportunity.title,

@@ -267,6 +267,14 @@ CREATE TABLE IF NOT EXISTS opportunity_journal (
 );
 CREATE INDEX IF NOT EXISTS idx_opportunity_journal_opportunity
     ON opportunity_journal (opportunity_id);
+-- Which pack file was composed for which opportunity (#498): a lookup,
+-- so a custom --out-dir or a later title change no longer hides a pack.
+CREATE TABLE IF NOT EXISTS opportunity_packs (
+    opportunity_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    composed_at TEXT NOT NULL,
+    PRIMARY KEY (opportunity_id, path)
+);
 -- Subjects beyond people (RFC-089, #647). Initiatives and content pieces are
 -- records of their own; companies (company_key), opportunities
 -- (opportunity_id) and people (person_id) are referenced, never copied.
@@ -925,6 +933,25 @@ class Storage:
         )
         row: tuple[str] | None = cursor.fetchone()
         return Opportunity.model_validate_json(row[0]) if row else None
+
+    def record_opportunity_pack(
+        self, opportunity_id: str, path: str, composed_at: datetime
+    ) -> None:
+        """Record that a pack file was composed for an opportunity (#498)."""
+        self._conn.execute(
+            "INSERT INTO opportunity_packs (opportunity_id, path, composed_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(opportunity_id, path) DO UPDATE SET composed_at = excluded.composed_at",
+            (opportunity_id, path, composed_at.isoformat()),
+        )
+        self._conn.commit()
+
+    def list_opportunity_pack_paths(self, opportunity_id: str) -> list[str]:
+        """Pack files recorded for one opportunity, oldest first (#498)."""
+        cursor = self._conn.execute(
+            "SELECT path FROM opportunity_packs WHERE opportunity_id = ? ORDER BY composed_at",
+            (opportunity_id,),
+        )
+        return [row[0] for row in cursor.fetchall()]
 
     def add_opportunity_event(self, event: OpportunityEvent) -> None:
         """Append one journal event (RFC-076). There is no update or delete."""
