@@ -137,37 +137,38 @@ def test_verdict_counts_match_fit_briefs_existing_behavior(workspace: Config) ->
     assert summaries[0].verdict_counts == {"met": 2, "partial": 1, "gap": 1, "unknown": 1}
 
 
-def test_pack_composed_and_answers_matched_are_best_effort_and_documented(
+def test_pack_and_linked_answers_are_lookups_and_the_guess_is_labelled(
     workspace: Config,
 ) -> None:
     with Storage(workspace.db_path) as storage:
         add_person("Jane Author", storage, company="Acme", position="Head of Data")
-        _seed(
+        seeded = _seed(
             storage,
             "Staff MLE at Acme",
             "r1",
             datetime(2026, 1, 1, tzinfo=UTC),
             [FitVerdict.MET],
         )
-        # No pack composed yet, no matching answers yet.
+        # No pack composed yet, no answers yet.
         [before] = list_opportunity_summaries(storage, workspace)
         assert before.pack_composed is False
-        assert before.answers_matched == 0
+        assert (before.answers_linked, before.answers_matched) == (0, 0)
 
         build_application_pack("staff mle", workspace, storage)
+        save_answer("Why Acme?", "Because of the mission.", storage, company="Acme")
         save_answer(
-            "Why Acme?",
-            "Because of the mission.",
+            "Why this role?",
+            "The streaming platform.",
             storage,
             company="Acme",
-            role_title="Staff MLE",
+            opportunity_id=seeded.opportunity_id[:8],
         )
         [after] = list_opportunity_summaries(storage, workspace)
 
     assert after.pack_composed is True
-    packs_dir = workspace.reports_dir / "packs"
-    assert any(packs_dir.glob(f"pack-{_slug('Staff MLE at Acme')}-*.md"))
-    assert after.answers_matched == 1
+    # The linked answer is counted exactly, and only there: the fuzzy guess
+    # covers unlinked answers alone, so nothing is counted twice.
+    assert (after.answers_linked, after.answers_matched) == (1, 1)
 
     # The approximation must be visible to callers, not silently presented
     # as fact (AGENTS.md #9, partial truth over polished fiction).
@@ -175,11 +176,75 @@ def test_pack_composed_and_answers_matched_are_best_effort_and_documented(
         "wingman.application.opportunities", fromlist=["list_opportunity_summaries"]
     ).__doc__
     assert "best-effort" in module_doc.lower()
-    assert "foreign key" in module_doc and "opportunity_id" in module_doc
+    assert "opportunity_id" in module_doc
 
     listing = render_opportunity_listing([after])
-    assert "best-effort" in listing
-    assert "approx" in listing
+    assert "pack composed" in listing
+    assert "answers: 1 linked, ~1 (approx)" in listing
+
+
+def test_a_pack_survives_a_custom_out_dir_and_a_renamed_title(
+    workspace: Config, tmp_path: Path
+) -> None:
+    """#498: the glob missed both of these; the recorded path does not."""
+    elsewhere = tmp_path / "my-packs"
+    with Storage(workspace.db_path) as storage:
+        seeded = _seed(
+            storage, "Staff MLE at Acme", "r1", datetime(2026, 1, 1, tzinfo=UTC), [FitVerdict.MET]
+        )
+        report = build_application_pack("staff mle", workspace, storage, out_dir=elsewhere)
+        storage.save_opportunity(seeded.model_copy(update={"title": "Principal MLE at Acme"}))
+        [renamed] = list_opportunity_summaries(storage, workspace)
+        assert renamed.title == "Principal MLE at Acme"
+        assert renamed.pack_composed is True
+
+        Path(report.path).unlink()
+        [gone] = list_opportunity_summaries(storage, workspace)
+    assert gone.pack_composed is False
+    # Nothing under the default packs dir matched either: the old glob
+    # would have said "no pack" for the renamed title all along.
+    assert not any((workspace.reports_dir / "packs").glob(f"pack-{_slug(renamed.title)}-*.md"))
+
+
+def test_linking_an_answer_to_an_unknown_opportunity_saves_nothing(workspace: Config) -> None:
+    from wingman.application.ingest import IngestError
+
+    with Storage(workspace.db_path) as storage:
+        _seed(
+            storage, "Staff MLE at Acme", "r1", datetime(2026, 1, 1, tzinfo=UTC), [FitVerdict.MET]
+        )
+        with pytest.raises(IngestError, match="no assessed opportunity"):
+            save_answer("Why Acme?", "Mission.", storage, opportunity_id="ffffffff")
+        assert storage.list_answers() == []
+
+
+def test_qa_capture_links_a_banked_answer_but_not_profile_evidence(workspace: Config) -> None:
+    from wingman.application.ingest import IngestError
+    from wingman.application.qa_capture import capture_qa
+
+    with Storage(workspace.db_path) as storage:
+        seeded = _seed(
+            storage, "Staff MLE at Acme", "r1", datetime(2026, 1, 1, tzinfo=UTC), [FitVerdict.MET]
+        )
+        capture_qa(
+            "Have you shipped an LLM product?",
+            "Yes, two.",
+            workspace,
+            storage,
+            destination="answers",
+            opportunity_id=seeded.opportunity_id,
+        )
+        [banked] = storage.list_answers()
+        assert banked.opportunity_id == seeded.opportunity_id
+        with pytest.raises(IngestError, match="only an answer-bank entry"):
+            capture_qa(
+                "What did you ship?",
+                "Two LLM products.",
+                workspace,
+                storage,
+                opportunity_id=seeded.opportunity_id,
+            )
+        assert storage.list_profile_items() == []
 
 
 def test_render_opportunity_listing_shape(workspace: Config) -> None:

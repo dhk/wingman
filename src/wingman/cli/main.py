@@ -7410,6 +7410,11 @@ def answers_save(
     role: str = typer.Option("", "--role", help="Application context: role title."),
     date: str = typer.Option("", "--date", help="Application context: date asked."),
     answer_id: str = typer.Option("", "--id", help="Revise this existing entry (id prefix)."),
+    opportunity_id: str = typer.Option(
+        "",
+        "--opportunity",
+        help="Link to the assessed opportunity this answer was refined for (id or prefix).",
+    ),
 ) -> None:
     """Bank a refined answer with its application context (RFC-030)."""
     configure_logging()
@@ -7425,6 +7430,7 @@ def answers_save(
                 role_title=role,
                 asked_on=date,
                 answer_id=answer_id,
+                opportunity_id=opportunity_id,
             )
     except IngestError as exc:
         typer.echo(f"answers save failed: {exc}", err=True)

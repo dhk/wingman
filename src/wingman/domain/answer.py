@@ -28,6 +28,10 @@ class AnswerRecord(BaseModel):
     # means "the assistant and the user settled this together", and that
     # is what the bank has always held.
     source: str = ""
+    # The opportunity this answer was refined while working (#498), when
+    # the caller said so. Empty for unlinked answers, which the opportunity
+    # list still matches by company/role text and labels as approximate.
+    opportunity_id: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

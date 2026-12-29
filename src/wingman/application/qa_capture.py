@@ -83,6 +83,7 @@ def capture_qa(
     classification: str = "fact",
     destination: str = "profile",
     via_form: bool = False,
+    opportunity_id: str = "",
 ) -> QaCaptureReport:
     """Persist one Q&A pair — as citable profile evidence, or in the answer bank.
 
@@ -102,6 +103,10 @@ def capture_qa(
     capture changes — which is why application/form_ingest.py calls this
     function instead of writing a second path that could drift from these
     rules.
+
+    opportunity_id (#498) links an answer-bank entry to the opportunity it
+    came out of working. Only the answer bank takes one: a profile item is
+    evidence about the person, not about one role.
     """
     question = " ".join(question.split())
     answer = answer.strip()
@@ -112,6 +117,11 @@ def capture_qa(
         raise IngestError(
             f"unknown destination {destination!r}; use one of: {', '.join(DESTINATIONS)}. "
             f"Note that {_PREFERENCE_HINT}"
+        )
+    if opportunity_id.strip() and target != "answers":
+        raise IngestError(
+            "only an answer-bank entry (destination 'answers') links to an opportunity; "
+            "profile evidence is about the person, not one role. Nothing was saved."
         )
     if target == "answers":
         from wingman.application.answers import save_answer
@@ -144,6 +154,7 @@ def capture_qa(
             storage,
             answer_id=existing_id,
             source=FORM_ARRIVAL if via_form else "",
+            opportunity_id=opportunity_id,
         )
         return QaCaptureReport(
             question=question,

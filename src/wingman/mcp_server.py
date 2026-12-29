@@ -901,7 +901,11 @@ def job_criteria(action: str = "show", text: str = "") -> str:
 
 @server.tool()
 def qa_capture(
-    question: str, answer: str, kind: str = "achievement", destination: str = "profile"
+    question: str,
+    answer: str,
+    kind: str = "achievement",
+    destination: str = "profile",
+    opportunity_id: str = "",
 ) -> str:
     """Save a Q&A — as citable profile evidence (#96, RFC-036), or to the answer bank.
 
@@ -916,7 +920,11 @@ def qa_capture(
     you shipped an AI/LLM product?") goes to the application answer bank
     (RFC-030) instead, where refined answers are reused across
     applications. It is not a claim about the person's career, and storing
-    it in the profile makes a question the NAME of an achievement.
+    it in the profile makes a question the NAME of an achievement. When
+    the question came out of working one assessed opportunity, pass its
+    opportunity_id (or the 8-character prefix opportunities_list shows)
+    so the opportunity list counts the answer exactly (#498). Only the
+    answers destination takes one.
 
     PREFERENCES — in-office, travel, location, compensation — belong in
     NEITHER. They go in the job-criteria document (RFC-035), whose hard
@@ -938,7 +946,13 @@ def qa_capture(
     try:
         with Storage(config.db_path) as storage:
             report = capture_qa(
-                question, answer, config, storage, kind=kind, destination=destination
+                question,
+                answer,
+                config,
+                storage,
+                kind=kind,
+                destination=destination,
+                opportunity_id=opportunity_id,
             )
     except IngestError as exc:
         return f"qa capture failed: {exc}"
@@ -2893,6 +2907,7 @@ def answer_bank(
     role_title: str = "",
     asked_on: str = "",
     answer_id: str = "",
+    opportunity_id: str = "",
 ) -> str:
     """The application answer bank (RFC-030): refined Q+A+context, reused across applications.
 
@@ -2906,8 +2921,11 @@ def answer_bank(
     use the AskUserQuestion tool where available to offer concrete
     refinement choices — until THEY confirm the answer is concise and
     sounds like them (never save a one-shot draft); (3) only then save
-    with question, answer, and the announced context. Pass answer_id to
-    revise an existing entry instead of duplicating it. The bank is
+    with question, answer, and the announced context. When the application
+    is for an assessed opportunity, also pass its opportunity_id (or the
+    8-character prefix opportunities_list shows) so the opportunity list
+    counts the answer exactly rather than by a company/role guess (#498).
+    Pass answer_id to revise an existing entry instead of duplicating it. The bank is
     local, persistent, and searched by 'find' and workspace search.
     """
     config = _ready_config()
@@ -2932,6 +2950,7 @@ def answer_bank(
                     role_title=role_title,
                     asked_on=asked_on,
                     answer_id=answer_id,
+                    opportunity_id=opportunity_id,
                 )
                 verb = "Saved" if created else "Revised"
                 return f"{verb} [{record.answer_id[:8]}] — {record.context}"
@@ -4978,14 +4997,14 @@ def opportunities_list() -> str:
     (no reorder, no dedup, no dropped entries) and ends with a total count
     line, mirroring people_list's shape.
 
-    Two fields per line are best-effort approximations, not derived facts
-    (AGENTS.md invariant 9, "partial truth over polished fiction") —
-    do not present them as exact: pack_composed is a filesystem glob
-    against reports/packs/ for a file named from the opportunity's title
-    slug, so a custom --out-dir or a renamed title can read as "no pack"
-    even when one exists; answers_matched is a free-text company/role_title
-    guess against the answer bank — there is no opportunity_id foreign key
-    on answers, so this is not a real join and can over- or under-count.
+    Packs and linked answers are exact lookups by opportunity_id (#498):
+    "pack composed" means a pack recorded for this opportunity is still on
+    disk (packs made before #498 were never recorded and read as "no pack
+    recorded"), and "N linked" counts answers saved with its
+    opportunity_id. The "~N (approx)" count is still a best-effort guess
+    (AGENTS.md invariant 9, "partial truth over polished fiction"): unlinked
+    answers whose free-text company/role_title loosely match. Do not present
+    it as exact.
     """
     config = _ready_config()
     if config is None:
