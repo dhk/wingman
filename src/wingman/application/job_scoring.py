@@ -447,27 +447,39 @@ _STOPWORDS = frozenset(
 )
 
 
-def _figures(text: str) -> list[float]:
+def _figures(text: str) -> list[tuple[float, bool]]:
+    """Each written number with its k/m applied, and whether it is a bare
+    number under 1,000 that may be an abbreviated range end ("190" of
+    "$190-230k")."""
     values = []
     for number, scale in _FIGURE.findall(text):
         value = float(number.replace(",", ""))
-        values.append(value * {"k": 1e3, "m": 1e6}.get(scale.lower(), 1.0))
+        bare = not scale and value < 1_000
+        values.append((value * {"k": 1e3, "m": 1e6}.get(scale.lower(), 1.0), bare))
     return values
 
 
 def _figure_in(value: float, text: str) -> bool:
-    """`value` is written in `text`, in full, abbreviated ("230k") or as the
-    bare end of an abbreviated range ("190" of "$190-230k")."""
+    """`value` is written in `text`: at its own value, or, only for a bare
+    abbreviated end, borrowing a k/m scale (#723 review). A number written in
+    full is never read as a thousand times itself."""
     return any(
-        abs(written * scale - value) < 0.5
-        for written in _figures(text)
-        for scale in (1.0, 1e3, 1e6)
+        abs(written - value) < 0.5
+        or (bare and any(abs(written * scale - value) < 0.5 for scale in (1e3, 1e6)))
+        for written, bare in _figures(text)
     )
 
 
 def _content_words(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text.lower())
-    return {word[:5] for word in words if len(word) >= 3 and word not in _STOPWORDS}
+    """Terms that show what a sentence is about. Short words are dropped,
+    except acronyms such as AI, US or UK (#723 review)."""
+    words = re.findall(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", text)
+    return {
+        word.lower()[:5]
+        for word in words
+        if (len(word) >= 3 or (len(word) == 2 and word.isupper()))
+        and word.lower() not in _STOPWORDS
+    }
 
 
 def _clause_context(clause: str, criteria: str) -> str:

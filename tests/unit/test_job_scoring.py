@@ -853,3 +853,21 @@ def test_an_overturned_filter_ranks_on_the_wants_score() -> None:
     opening = _pay_verdict(_paid(band), band, pay=_pay(posted_min=190000, posted_max=230000))
     assert not opening.filtered
     assert opening.score == 70
+
+
+def test_an_acronym_clause_is_matched_by_its_quote() -> None:
+    """Codex on #723: "No AI" must still match a quote that says AI."""
+    quote = "We build AI tools for lawyers."
+    opening = judge_posting(
+        POSTING + " " + quote,
+        "## Hard filters\n- No AI\n",
+        RecordedProvider(_judgment(hard_filter_failed="No AI", hard_filter_quote=quote, score=0)),
+    )
+    assert opening.filtered
+
+
+def test_a_full_figure_is_never_read_as_a_thousand_times_itself() -> None:
+    """Codex on #723: "USD 180,000" never verifies an invented 180,000,000."""
+    quote = "Base salary is USD 180,000 per year."
+    opening = _pay_verdict(POSTING + " " + quote, quote, pay=_pay(posted_max=180_000_000))
+    assert opening.filtered
