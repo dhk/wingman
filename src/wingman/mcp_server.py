@@ -3961,18 +3961,28 @@ def people_manage(action: str, name: str, new_name: str = "") -> str:
 
 
 @server.tool()
-def people_list(watched_only: bool = False) -> str:
-    """List watchlist people; watched_only limits to those with at least one source."""
+def people_list(watched_only: bool = False, warmest: bool = False) -> str:
+    """List watchlist people; watched_only limits to those with at least one source.
+
+    Each line ends with the person's warmth label, score and the signals that
+    produced it (deterministic, RFC-020). warmest=True orders by score,
+    highest first, to answer "who are my warmest people at Acme?" (#599).
+    """
+    from wingman.application.warmth import assess_all
+
     config = _ready_config()
     if config is None:
         return _NOT_INITIALIZED
     with Storage(config.db_path) as storage:
-        people = storage.list_people()
-    people = [person for person in people if not is_company_anchor(person)]
+        everyone = storage.list_people()
+    warmth = assess_all(everyone)
+    people = [person for person in everyone if not is_company_anchor(person)]
     if watched_only:
         people = [person for person in people if person.sources]
     if not people:
         return "No people yet — add one with people_add."
+    if warmest:
+        people.sort(key=lambda person: -warmth[person.person_id].score)
     lines = []
     for person in people:
         where = ", ".join(part for part in (person.position, person.company) if part)
@@ -3980,7 +3990,9 @@ def people_list(watched_only: bool = False) -> str:
         detail = f" ({where})" if where else ""
         linkedin = f"  {person.linkedin_url}" if person.linkedin_url else ""
         feed = f"  [{sources}]" if sources else ""
-        lines.append(f"{person.name}{detail}{linkedin}{feed}")
+        lines.append(
+            f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
+        )
     return "\n".join([*lines, f"{len(people)} people."])
 
 
@@ -5495,14 +5507,16 @@ def people_brief(name: str, purpose: str = "introduction", refresh: bool = False
         valid = ", ".join(entry.value for entry in OutreachPurpose)
         return f"unknown purpose {purpose!r}; use one of: {valid}."
     from wingman.application.relationship import render_relationship_context
+    from wingman.application.warmth import assess_warmth
 
     with Storage(config.db_path) as storage:
         found = _find_person(storage, name)
         if isinstance(found, str):
             return found
         person = found
+        warmth = assess_warmth(person, storage.list_people())
         context = render_relationship_context(person, storage)
-        context_suffix = f"\n\n{context}" if context else ""
+        context_suffix = f"\n\nWarmth: {warmth.summary}" + (f"\n\n{context}" if context else "")
         if not refresh:
             stored = storage.get_outreach_brief(person.person_id)
             if stored is not None:

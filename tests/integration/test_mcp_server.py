@@ -459,6 +459,7 @@ def test_people_brief_via_mcp_auto_exports_person(
     )
     brief = people_brief("Jane Author")
     assert "You both bet on streaming." in brief
+    assert "Warmth: " in brief  # #599
 
     export_dir = config.reports_dir / "pdf"
     exported = list(export_dir.glob("jane-author-*.html"))

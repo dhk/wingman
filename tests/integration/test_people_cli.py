@@ -269,3 +269,31 @@ def test_a_read_only_reports_directory_does_not_fail_a_build_that_succeeded(
 
     # Returns normally rather than propagating: the card is already stored.
     materialize_person_export("Jane Author", load_config(), object())  # type: ignore[arg-type]
+
+
+def test_people_list_shows_warmth_and_sorts_warmest_first(workspace: Path) -> None:
+    """#599: warmth is visible without a PDF export, on both surfaces."""
+    from wingman.domain.person import Person, PersonOrigin
+    from wingman.infrastructure.config import load_config
+    from wingman.infrastructure.storage import Storage
+    from wingman.mcp_server import people_list as people_list_tool
+
+    with Storage(load_config().db_path) as storage:
+        storage.add_person(Person(name="Aaron Cold", origin=PersonOrigin.MANUAL))
+        storage.add_person(
+            Person(
+                name="Zoe Direct",
+                origin=PersonOrigin.LINKEDIN_CONNECTIONS,
+                company="Acme",
+                connected_on="2020-01-01",
+            )
+        )
+    listed = runner.invoke(app, ["people", "list"]).stdout
+    assert "Aaron Cold  warmth: cold (0)" in listed
+    assert "warmth: warm (2): direct connection since 2020-01-01" in listed
+    assert listed.index("Aaron Cold") < listed.index("Zoe Direct")  # stored order by default
+    warmest = runner.invoke(app, ["people", "list", "--warmest"]).stdout
+    assert warmest.index("Zoe Direct") < warmest.index("Aaron Cold")
+    tool = people_list_tool(warmest=True)
+    assert tool.index("Zoe Direct") < tool.index("Aaron Cold")
+    assert "warmth: warm (2): direct connection since 2020-01-01" in tool
