@@ -42,9 +42,9 @@ chat.
 ```bash
 uv tool install git+https://github.com/dhk/wingman
 wingman init
-export ANTHROPIC_API_KEY=sk-ant-...   # if not already in your profile
+export OPENROUTER_API_KEY=sk-or-...   # every model step (RFC-088)
 export VOYAGE_API_KEY=pa-...
-wingman keys set anthropic            # stores in the macOS Keychain
+wingman keys set openrouter           # stores in the macOS Keychain
 wingman keys set voyage
 ```
 

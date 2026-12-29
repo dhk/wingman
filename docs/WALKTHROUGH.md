@@ -51,12 +51,17 @@ any missing key. Doctor never fails you for optional credentials.
 ## Step 3 — Configure keys
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...   # if not already in your profile
+export OPENROUTER_API_KEY=sk-or-...   # every model step (RFC-088)
 export VOYAGE_API_KEY=pa-...
-wingman keys set anthropic            # stores in the macOS Keychain
+wingman keys set openrouter           # stores in the macOS Keychain
 wingman keys set voyage
 wingman keys list
 ```
+
+`wingman init` routes every model step (resume ingestion, assessment, POV
+cards, research) through OpenRouter, so `OPENROUTER_API_KEY` is the one
+model key you need. An Anthropic key is only a fallback for a workspace
+whose `models.toml` you have switched to `provider = "anthropic"`.
 
 Expected: both keys listed with source `keychain` (or `environment` if your
 shell exports them — env always wins). From here on, every entrypoint —
@@ -66,7 +71,7 @@ CLI, MCP server, scheduled runs — finds them automatically. Linux: skip
 *No keys at all?* Everything deterministic still works, and similarity can
 run keyless: put `provider = "hashed"` under `[models.embed_semantic]` in
 the workspace `models.toml`. You'll stop short of the model-built POV card
-in step 9 until an Anthropic key arrives.
+in step 9 until an OpenRouter key arrives.
 
 ## Step 4 — Start the MCP server
 

@@ -16,7 +16,7 @@ and data sources as they arrive, each unlocking exactly one capability.
 | A LinkedIn export | Cited profile (roles/skills/testimonials) + a watchlist seeded from your connections — no keys, no network, emails never stored |
 | + your writing | Keyword-searchable evidence corpus (`wingman evidence`) with verbatim cited quotes |
 | + feeds fetched | Other people's writing, searchable with attribution; deterministic dossiers and research diffs for their companies |
-| + `ANTHROPIC_API_KEY` | The model steps: resume ingestion, cited job-fit briefs, POV cards, company themes, outreach briefs — all evidence-validated |
+| + `OPENROUTER_API_KEY` | The model steps: resume ingestion, cited job-fit briefs, POV cards, company themes, outreach briefs — all evidence-validated |
 | + `VOYAGE_API_KEY` (or the keyless `hashed` provider) | Semantic similarity: `people similar`, `people like`, `company similar`, alignment signals in dossiers |
 
 Two structural rules make the ladder honest:
