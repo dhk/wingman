@@ -207,12 +207,14 @@ anything, leaves the machine. The rationale ledger behind all of it is
 
 ### Repeating a file import
 
-Hosted file-payload imports discard an extra inbox upload when its corpus
-content or resume source is already stored; existing evidence keeps its
-original source. For a resume, "already stored" means the same *extracted
+Hosted file-payload imports discard an extra inbox upload when its resume
+source is already stored, and a corpus upload is never kept beside the copy
+of each document it adds; existing evidence keeps its original source. For a resume, "already stored" means the same *extracted
 text*, not the same bytes, so a re-exported PDF whose bytes differ but whose
-text is unchanged is discarded too. A duplicate resume upload is kept instead
-when the original file it would defer to is no longer on disk. LinkedIn import INFO logs contain counts, without upload
+text is unchanged is discarded too. When the original file a duplicate resume or
+corpus document defers to is no longer on disk, the new copy takes its place
+(same file type only), so the evidence points at a file again. "Already filed
+on" dates for transcripts are UTC. LinkedIn import INFO logs contain counts, without upload
 paths or client filenames.
 
 Transcript previews show **Exact note to file [endorsed]**, the precise note

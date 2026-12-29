@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -78,7 +79,12 @@ def file_transcript(
         raise IngestError("Nothing was filed: name an existing person in full; see people_list.")
     previous = storage.find_transcript_filing(person.person_id, reviewed_hash)
     if previous is not None:
-        return f"Already filed on {previous.happened_at.date().isoformat()} against {person.name}."
+        filed = previous.happened_at
+        if filed.tzinfo is not None:
+            filed = filed.astimezone(UTC)
+        # A hosted server does not know the person's time zone, so the date
+        # says which calendar it is on (#644).
+        return f"Already filed on {filed.date().isoformat()} (UTC) against {person.name}."
     summary = transcript_note(transcript)
     path = archive_file(Path(name).name, raw, config)
     locator = str(path.relative_to(config.data_dir))
