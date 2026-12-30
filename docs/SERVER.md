@@ -1470,13 +1470,17 @@ without an explicit yes.
 sudo scripts/wingman-install-nightly.sh
 ```
 
-At 04:15 the host's timer compares the commit `/health` reports with the
+At 04:15 Pacific (`America/Los_Angeles`, whatever zone the host's clock
+is in) the host's timer compares the commit `/health` reports with the
 head of `main`, and redeploys only if they differ (or the service is not
 answering). Every merge to `main` therefore reaches tenants by the next
 morning, with no automatic rollback: if the new build does not come up,
 the unit fails and nobody is served until someone acts. Check it with
 `journalctl -u wingman-nightly-redeploy.service`; pause it with
 `sudo systemctl disable --now wingman-nightly-redeploy.timer`.
+`systemctl list-timers wingman-nightly-redeploy.timer` shows the next run
+in UTC. A timer installed before the zone was added runs at 04:15 in the
+host's own zone (20:15 Pacific on a UTC host); re-run the installer to fix it.
 
 The timer runs root-owned copies in `/usr/local/lib/wingman`. Re-run the
 installer after a change to `wingman-nightly-redeploy.sh`,

@@ -41,12 +41,15 @@ ExecStart=/usr/local/lib/wingman/wingman-nightly-redeploy.sh
 UNIT
 
 # No Persistent=true: a missed night must not turn into a daytime restart.
+# The zone is explicit: without it systemd reads 04:15 in the host's clock
+# zone, and on a host kept on UTC that is 20:15 Pacific, in the evening while
+# people are using it.
 cat > "$UNITS/wingman-nightly-redeploy.timer" <<'UNIT'
 [Unit]
 Description=Run wingman-nightly-redeploy every night
 
 [Timer]
-OnCalendar=*-*-* 04:15
+OnCalendar=*-*-* 04:15 America/Los_Angeles
 
 [Install]
 WantedBy=timers.target
