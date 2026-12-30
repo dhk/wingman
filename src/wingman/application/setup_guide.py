@@ -64,7 +64,7 @@ def _overnight_lines(config: Config) -> list[str]:
 _FIRST_RUN_PROMISE = (
     "Job searching asks a lot of you, so Wingman carries the context and "
     "the friction. Start with whatever you have — a resume, LinkedIn, a "
-    "role you're eyeing, or just dissatisfaction with where you are. "
+    "role you're eyeing, or just an urge to change where you are. "
     "We'll suggest the next step, respect your time and the emotional "
     "burden, and show our evidence: your words stay yours, inference is "
     "labeled and correctable, and gaps stay gaps until we develop them "
@@ -156,7 +156,8 @@ def _render_first_run(config: Config, report: CompletenessReport) -> str:
             ),
             "",
             (
-                "Dissatisfied with where you are, with direction but no "
+                "An urge to change where you are — a need to make "
+                "progress — with direction but no "
                 "target job description? **Values first is the "
                 "recommendation** — who you want to work with and what you "
                 "value, before criteria there is no target to score "

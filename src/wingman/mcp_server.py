@@ -1353,8 +1353,9 @@ def perspectives_start() -> str:
       an earned readout naming the pending step). Drives
       interview_react with subtype 'values_pro'/'values_con' (or the
       'values_fallback_*' company variant if naming people is hard).
-      Recommendation context: when the opener signals dissatisfied,
-      direction but no target job description — frustrated, outgrown
+      Recommendation context: when the opener signals an urge to
+      change / a need to make progress, with direction but no target
+      job description — frustrated, outgrown
       a manager or role, allergic to job-search friction — present
       Name people FIRST as the recommended door, with the reason
       (values and people-fit before criteria, because there is no
@@ -1429,7 +1430,8 @@ def perspectives_start() -> str:
         "their own words ever become evidence, that nothing is saved until they "
         "confirm it, and that every option stays reachable in any order, any number "
         "of times, forever (BP-09, no gating). Recommendation context: if the "
-        "opener signalled dissatisfied, direction but no target job description, "
+        "opener signalled an urge to change / a need to make progress, "
+        "with direction but no target job description, "
         "present Name people FIRST as recommended — values and people-fit before "
         "criteria, because there is no target to score against yet — with résumé "
         "or LinkedIn evidence in whatever form they have it as the other "
@@ -1459,8 +1461,9 @@ def wingman_flow() -> str:
     host/provider access disclosed upfront before any capture, and
     goal/time-framed doors (resume in whatever form they have it,
     LinkedIn even if they are unhappy with it, guided interview).
-    Dissatisfied with direction but no target job description routes to
-    a Values-first recommendation, choice preserved; five minutes means
+    An urge to change / a need to make progress, with direction but no
+    target job description, routes to a Values-first recommendation,
+    choice preserved; five minutes means
     start Values and pause at the time boundary with an earned readout.
     Established workspaces get the three-card flow below unchanged.
     Detection is read-only signals only — no new storage, no inference
@@ -1653,7 +1656,7 @@ def wingman_flow() -> str:
             'verbatim: "Job searching asks a lot of you, so Wingman '
             "carries the context and the friction. Start with whatever "
             "you have — a resume, LinkedIn, a role you're eyeing, or "
-            "just dissatisfaction with where you are. We'll suggest the "
+            "just an urge to change where you are. We'll suggest the "
             "next step, respect your time and the emotional burden, and "
             "show our evidence: your words stay yours, inference is "
             "labeled and correctable, and gaps stay gaps until we "
@@ -1691,7 +1694,8 @@ def wingman_flow() -> str:
             "prerequisite for another.\n\n"
             "Routing from the opener answers (your judgment, not a "
             "lookup table):\n"
-            "- Dissatisfied, direction but no target job description "
+            "- Urge to change / need to make progress, direction but "
+            "no target job description "
             "(frustrated, outgrown a manager or role, allergic to "
             "job-search friction) → recommend Values first via "
             "perspectives_start Name people, with the reason: values "
@@ -3057,8 +3061,9 @@ def setup_guide() -> str:
     A workspace with no finished steps gets the first-run shape instead
     (onboarding slice 1): the trust-forward promise, the achieve /
     brought-you-here / time-and-who-drives opener, and goal/time-framed
-    doors with Values recommended for somebody dissatisfied with no
-    target job description, five-minute start-and-pause included. The
+    doors with Values recommended for somebody with an urge to change
+    / a need to make progress and no target job description,
+    five-minute start-and-pause included. The
     completeness checklist is deferred there until goal and time are
     known. An operator action or question still appears in that branch —
     delivery is acknowledged after rendering, so deferring the checklist
