@@ -1,0 +1,116 @@
+# 37signals Designer Titles (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "37signals-design"
+title   = "37signals Designer Titles (paraphrased)"
+version = "retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://basecamp.com/handbook/making-a-career — 37signals handbook, verified live Dec 28, 2026",
+  "https://github.com/basecamp/handbook/blob/master/titles-for-designers.md — designer title table L2-L5, verified live Dec 28, 2026",
+]
+disclaimer = "37signals publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. 37signals does not endorse this tool. Levels are 37signals's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's. Senior is a fine place to stop in their model."
+
+[[dimension]]
+id   = "skill"
+name = "Skill"
+asks = "Technical skill, tooling, scope and judgment in design"
+probe = "Show me design judgment you exercised under constraint."
+signals = [
+  "design system",
+  "interaction design",
+  "visual design",
+  "design judgment",
+]
+
+  [[dimension.rungs]]
+  level      = "L1 Junior"
+  descriptor = "Learning craft with close guidance."
+
+  [[dimension.rungs]]
+  level      = "L2 Designer"
+  descriptor = "Ships solid design work independently."
+
+  [[dimension.rungs]]
+  level      = "L3 Senior"
+  descriptor = "Owns design for major features; strong judgment."
+
+  [[dimension.rungs]]
+  level      = "L4 Lead"
+  descriptor = "Leads design direction for a product area."
+
+  [[dimension.rungs]]
+  level      = "L5 Principal"
+  descriptor = "Industry-level design authority; rare."
+
+[[dimension]]
+id   = "engagement"
+name = "Engagement"
+asks = "Ownership, communication and trust"
+probe = "How do engineers and PMs experience working with you?"
+signals = [
+  "design ownership",
+  "communicated design",
+  "trusted partner",
+  "flexibility",
+]
+
+  [[dimension.rungs]]
+  level      = "L1 Junior"
+  descriptor = "Engages reliably on assigned work."
+
+  [[dimension.rungs]]
+  level      = "L2 Designer"
+  descriptor = "Owns work and communicates clearly."
+
+  [[dimension.rungs]]
+  level      = "L3 Senior"
+  descriptor = "Trusted partner to product and engineering."
+
+  [[dimension.rungs]]
+  level      = "L4 Lead"
+  descriptor = "Sets collaboration norms for designers."
+
+  [[dimension.rungs]]
+  level      = "L5 Principal"
+  descriptor = "Shapes how the company designs."
+
+[[dimension]]
+id   = "coachability"
+name = "Coachability"
+asks = "Response to feedback"
+probe = "What critique most changed your work?"
+signals = [
+  "design critique",
+  "feedback on design",
+  "iterated based on feedback",
+]
+
+  [[dimension.rungs]]
+  level      = "L1 Junior"
+  descriptor = "Receives feedback openly."
+
+  [[dimension.rungs]]
+  level      = "L2 Designer"
+  descriptor = "Acts on feedback without defensiveness."
+
+  [[dimension.rungs]]
+  level      = "L3 Senior"
+  descriptor = "Seeks critique early; improves others' work."
+
+  [[dimension.rungs]]
+  level      = "L4 Lead"
+  descriptor = "Coaches designers through critique."
+
+  [[dimension.rungs]]
+  level      = "L5 Principal"
+  descriptor = "Sets critique culture."

@@ -1,0 +1,192 @@
+# UK Government Data Analyst (Digital & Data Framework, paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "uk-data-analyst"
+title   = "UK Government Data Analyst (Digital & Data Framework, paraphrased)"
+version = "framework-updated-2026-11-27"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "OGL-3.0"
+license_file = "licenses/uk-ogl/LICENSE.txt"
+attribution  = "Contains public sector information licensed under the Open Government Licence v3.0 (Crown copyright)"
+sources = [
+  "https://understand-digital-data-roles-skills.service.gov.uk/role/data-analyst — UK Government Digital and Data Profession Capability Framework, role updated Aug 29, 2025, verified live Dec 28, 2026",
+  "Contains public sector information licensed under the Open Government Licence v3.0",
+]
+disclaimer = "Structure and skill names from the UK Government Digital and Data Profession Capability Framework, paraphrased by Wingman. Contains public sector information licensed under the Open Government Licence v3.0. Crown copyright. The UK Government does not endorse this tool. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "statistical_techniques"
+name = "Statistical & Analytical Techniques"
+asks = "Applying statistical and analytical tools and techniques"
+probe = "Which technique did you choose, and what would have made it the wrong choice?"
+signals = [
+  "statistical",
+  "regression",
+  "forecasting",
+  "quality assurance of analysis",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate"
+  descriptor = "Supports insight production under supervision (Awareness)."
+
+  [[dimension.rungs]]
+  level      = "Data analyst"
+  descriptor = "Applies appropriate techniques to answer questions (Working)."
+
+  [[dimension.rungs]]
+  level      = "Senior"
+  descriptor = "Leads insight production and assures quality across a team (Practitioner)."
+
+  [[dimension.rungs]]
+  level      = "Principal"
+  descriptor = "Sets analytical standards and technique strategy (Expert)."
+
+[[dimension]]
+id   = "data_preparation"
+name = "Data Preparation, Management & Ethics"
+asks = "Preparing, managing and governing data ethically"
+probe = "Where did data quality or ethics change what you were willing to publish?"
+signals = [
+  "data quality",
+  "data governance",
+  "data ethics",
+  "data linkage",
+  "cleansing",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate"
+  descriptor = "Prepares data under supervision; aware of ethics and governance."
+
+  [[dimension.rungs]]
+  level      = "Data analyst"
+  descriptor = "Prepares and manages data to standards independently."
+
+  [[dimension.rungs]]
+  level      = "Senior"
+  descriptor = "Leads data preparation practice and governance in a team."
+
+  [[dimension.rungs]]
+  level      = "Principal"
+  descriptor = "Owns data standards, ethics and governance for an area."
+
+[[dimension]]
+id   = "visualisation_communication"
+name = "Visualisation & Communication"
+asks = "Visualising data and communicating across technical boundaries"
+probe = "Show me a visualisation that changed a non-technical audience's mind."
+signals = [
+  "visualisation",
+  "dashboard",
+  "storytelling with data",
+  "accessible charts",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate"
+  descriptor = "Builds visualisations under supervision."
+
+  [[dimension.rungs]]
+  level      = "Data analyst"
+  descriptor = "Chooses fitting visualisations for stakeholder needs."
+
+  [[dimension.rungs]]
+  level      = "Senior"
+  descriptor = "Leads communication of analysis to senior stakeholders."
+
+  [[dimension.rungs]]
+  level      = "Principal"
+  descriptor = "Sets visualisation and communication standards."
+
+[[dimension]]
+id   = "business_impact"
+name = "Delivering Business Impact Through Data"
+asks = "Aligning analysis to organisational priorities and decisions"
+probe = "Which organisational decision did your analysis change?"
+signals = [
+  "business impact",
+  "decision making",
+  "organisational priorities",
+  "data products",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate"
+  descriptor = "Contributes to data products supporting priorities."
+
+  [[dimension.rungs]]
+  level      = "Data analyst"
+  descriptor = "Delivers analysis aligned to team goals."
+
+  [[dimension.rungs]]
+  level      = "Senior"
+  descriptor = "Leads analysis aligned to organisational goals."
+
+  [[dimension.rungs]]
+  level      = "Principal"
+  descriptor = "Influences organisational decision-making through data."
+
+[[dimension]]
+id   = "code_for_analysis"
+name = "Developing Code for Analysis"
+asks = "Writing, testing and documenting analytical code"
+probe = "How would another analyst reproduce your result?"
+signals = [
+  "analytical code",
+  "reproducible",
+  "code review",
+  "version control",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate"
+  descriptor = "Writes simple code with support."
+
+  [[dimension.rungs]]
+  level      = "Data analyst"
+  descriptor = "Designs and documents analytical code; tests it."
+
+  [[dimension.rungs]]
+  level      = "Senior"
+  descriptor = "Leads code quality and shared analytical approaches."
+
+  [[dimension.rungs]]
+  level      = "Principal"
+  descriptor = "Sets coding standards for analysis across an area."
+
+[[dimension]]
+id   = "managing_data_projects"
+name = "Managing a Data Project"
+asks = "Planning and delivering data projects"
+probe = "How did you adapt when the project changed shape mid-flight?"
+signals = [
+  "data project",
+  "project planning",
+  "requirements gathering",
+  "delivery plan",
+]
+
+  [[dimension.rungs]]
+  level      = "Associate"
+  descriptor = "Understands problem statements and outcomes."
+
+  [[dimension.rungs]]
+  level      = "Data analyst"
+  descriptor = "Contributes to planning and requirements."
+
+  [[dimension.rungs]]
+  level      = "Senior"
+  descriptor = "Defines problems and plans project stages."
+
+  [[dimension.rungs]]
+  level      = "Principal"
+  descriptor = "Owns portfolio of data projects and ways of working."

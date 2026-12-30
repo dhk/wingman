@@ -1,0 +1,156 @@
+# Doist (Todoist) Career Framework (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "todoist-career-framework"
+title   = "Doist (Todoist) Career Framework (paraphrased)"
+version = "retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://handbook.todoist.net/s/c60cbf71-0927-4d80-acec-1bb189b70a68 — Doist career framework (opaque share URL; retrieved Dec 28, 2026, re-verify periodically)",
+]
+disclaimer = "Doist publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Doist does not endorse this tool. Levels are Doist's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "scope"
+name = "Scope"
+asks = "Breadth of responsibility, own tasks to industry"
+probe = "What is the widest scope you have genuinely owned?"
+signals = [
+  "scope of responsibility",
+  "cross-team",
+  "company-wide initiative",
+  "domain ownership",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Own tasks with guidance."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Own tasks independently."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Team projects."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Squad or team outcomes."
+
+  [[dimension.rungs]]
+  level      = "IC5"
+  descriptor = "Domain-level scope."
+
+  [[dimension.rungs]]
+  level      = "IC6"
+  descriptor = "Cross-team scope."
+
+  [[dimension.rungs]]
+  level      = "IC7"
+  descriptor = "Company-wide scope."
+
+  [[dimension.rungs]]
+  level      = "IC8"
+  descriptor = "Company-defining scope."
+
+  [[dimension.rungs]]
+  level      = "IC9"
+  descriptor = "Industry-level scope."
+
+[[dimension]]
+id   = "work_impact"
+name = "Impact"
+asks = "Consequence of work at each level"
+probe = "What changed measurably because of your work?"
+signals = [
+  "measurable impact",
+  "outcomes delivered",
+  "business results",
+  "user impact",
+]
+
+  [[dimension.rungs]]
+  level      = "IC1"
+  descriptor = "Contributes to team output."
+
+  [[dimension.rungs]]
+  level      = "IC2"
+  descriptor = "Reliable individual impact."
+
+  [[dimension.rungs]]
+  level      = "IC3"
+  descriptor = "Team-visible impact."
+
+  [[dimension.rungs]]
+  level      = "IC4"
+  descriptor = "Squad-level outcomes."
+
+  [[dimension.rungs]]
+  level      = "IC5"
+  descriptor = "Domain outcomes."
+
+  [[dimension.rungs]]
+  level      = "IC6"
+  descriptor = "Cross-team outcomes."
+
+  [[dimension.rungs]]
+  level      = "IC7"
+  descriptor = "Company outcomes."
+
+  [[dimension.rungs]]
+  level      = "IC8"
+  descriptor = "Company-defining outcomes."
+
+  [[dimension.rungs]]
+  level      = "IC9"
+  descriptor = "Industry-shaping outcomes."
+
+[[dimension]]
+id   = "leadership_track"
+name = "Lead / Head Tracks"
+asks = "Parallel leadership tracks on the same spine (Lead 4-9, Head 5-9, CXO)"
+probe = "Do you lead through craft, through people, or both?"
+signals = [
+  "people management",
+  "team leadership",
+  "strategy ownership",
+  "org design",
+]
+
+  [[dimension.rungs]]
+  level      = "Lead 4"
+  descriptor = "Mostly IC with a minority leadership share."
+
+  [[dimension.rungs]]
+  level      = "Lead 6"
+  descriptor = "Leads a team while staying close to craft."
+
+  [[dimension.rungs]]
+  level      = "Lead 9"
+  descriptor = "Senior craft leadership at company scale."
+
+  [[dimension.rungs]]
+  level      = "Head 5"
+  descriptor = "People and strategy ownership for an area."
+
+  [[dimension.rungs]]
+  level      = "Head 7"
+  descriptor = "Owns a function or major area."
+
+  [[dimension.rungs]]
+  level      = "Head 9"
+  descriptor = "Executive-level functional ownership."
+
+  [[dimension.rungs]]
+  level      = "CXO"
+  descriptor = "Company executive accountability."

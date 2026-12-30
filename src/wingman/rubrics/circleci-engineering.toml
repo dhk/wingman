@@ -1,0 +1,200 @@
+# CircleCI Engineering Competency Matrix V4 (paraphrased)
+#
+# RECONSTRUCTION. Levels and dimension structure are the publisher's;
+# every descriptor below is Wingman's paraphrase, not the publisher's
+# wording. Canonical source is linked in `sources` — read it there.
+# `signals`, `probe` and `confusable_with` are Wingman's matcher
+# configuration, not part of the publisher's framework.
+
+[rubric]
+id      = "circleci-engineering"
+title   = "CircleCI Engineering Competency Matrix V4 (paraphrased)"
+version = "v4-retrieved-2026-12-28"
+
+[rubric.provenance]
+tier         = "reconstruction"
+license      = "unspecified"
+sources = [
+  "https://circleci.com/blog/why-we-re-designed-our-engineering-career-paths-at-circleci/ — CircleCI career paths post (2018) linking the current V4 matrix (levels P2-P7), verified live Dec 28, 2026; CC BY 4.0 confirmed only on the older public version, not V4, so V4 is paraphrased and cited, not reproduced",
+]
+disclaimer = "CircleCI publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. CircleCI does not endorse this tool. Levels are CircleCI's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+
+[[dimension]]
+id   = "technical_skills"
+name = "Technical Skills"
+asks = "Quality, debugging, design and security"
+probe = "Tell me about the hardest production bug you owned."
+signals = [
+  "debugging",
+  "observability",
+  "security review",
+  "software design",
+]
+
+  [[dimension.rungs]]
+  level      = "P2 Associate"
+  descriptor = "Builds features with guidance; learns quality practices."
+
+  [[dimension.rungs]]
+  level      = "P3 Engineer"
+  descriptor = "Owns features; tests and debugs independently."
+
+  [[dimension.rungs]]
+  level      = "P4 Senior"
+  descriptor = "Designs systems; leads quality in a team."
+
+  [[dimension.rungs]]
+  level      = "P5 Staff"
+  descriptor = "Architectural influence across teams."
+
+  [[dimension.rungs]]
+  level      = "P6 Senior Staff"
+  descriptor = "Sets technical standards across the org."
+
+  [[dimension.rungs]]
+  level      = "P7 Principal"
+  descriptor = "Organisation-level technical authority."
+
+[[dimension]]
+id   = "delivery"
+name = "Delivery"
+asks = "Incremental value delivery and self-organisation"
+probe = "How do you slice work so value lands early?"
+signals = [
+  "incremental delivery",
+  "shipped iteratively",
+  "self-organised",
+  "epic",
+]
+
+  [[dimension.rungs]]
+  level      = "P2 Associate"
+  descriptor = "Delivers assigned tasks."
+
+  [[dimension.rungs]]
+  level      = "P3 Engineer"
+  descriptor = "Delivers features incrementally."
+
+  [[dimension.rungs]]
+  level      = "P4 Senior"
+  descriptor = "Owns team-level delivery outcomes."
+
+  [[dimension.rungs]]
+  level      = "P5 Staff"
+  descriptor = "Improves delivery across teams."
+
+  [[dimension.rungs]]
+  level      = "P6 Senior Staff"
+  descriptor = "Shapes delivery systems org-wide."
+
+  [[dimension.rungs]]
+  level      = "P7 Principal"
+  descriptor = "Sets delivery strategy for the organisation."
+
+[[dimension]]
+id   = "collaboration"
+name = "Feedback, Communication & Collaboration"
+asks = "Working effectively with others"
+probe = "What feedback changed how you work?"
+signals = [
+  "gave feedback",
+  "received feedback",
+  "collaborated",
+  "stakeholder communication",
+]
+
+  [[dimension.rungs]]
+  level      = "P2 Associate"
+  descriptor = "Communicates within the team."
+
+  [[dimension.rungs]]
+  level      = "P3 Engineer"
+  descriptor = "Collaborates across functions."
+
+  [[dimension.rungs]]
+  level      = "P4 Senior"
+  descriptor = "Facilitates team communication."
+
+  [[dimension.rungs]]
+  level      = "P5 Staff"
+  descriptor = "Aligns multiple teams."
+
+  [[dimension.rungs]]
+  level      = "P6 Senior Staff"
+  descriptor = "Aligns the organisation."
+
+  [[dimension.rungs]]
+  level      = "P7 Principal"
+  descriptor = "Represents engineering externally."
+
+[[dimension]]
+id   = "leadership"
+name = "Leadership"
+asks = "Decision-making, alignment, facilitation and mentoring"
+probe = "Which decision did you drive when consensus failed?"
+signals = [
+  "drove alignment",
+  "mentored engineers",
+  "facilitated",
+  "decision making",
+]
+
+  [[dimension.rungs]]
+  level      = "P2 Associate"
+  descriptor = "Learns from mentors."
+
+  [[dimension.rungs]]
+  level      = "P3 Engineer"
+  descriptor = "Mentors informally; owns decisions in scope."
+
+  [[dimension.rungs]]
+  level      = "P4 Senior"
+  descriptor = "Leads projects and mentors engineers."
+
+  [[dimension.rungs]]
+  level      = "P5 Staff"
+  descriptor = "Leads cross-team initiatives."
+
+  [[dimension.rungs]]
+  level      = "P6 Senior Staff"
+  descriptor = "Leads org-level change."
+
+  [[dimension.rungs]]
+  level      = "P7 Principal"
+  descriptor = "Sets engineering leadership direction."
+
+[[dimension]]
+id   = "strategic_impact"
+name = "Strategic Impact"
+asks = "Business acumen and product thinking"
+probe = "How did a business goal change your technical plan?"
+signals = [
+  "business acumen",
+  "product thinking",
+  "strategic impact",
+  "customer value",
+]
+
+  [[dimension.rungs]]
+  level      = "P2 Associate"
+  descriptor = "Understands team goals."
+
+  [[dimension.rungs]]
+  level      = "P3 Engineer"
+  descriptor = "Connects work to customer value."
+
+  [[dimension.rungs]]
+  level      = "P4 Senior"
+  descriptor = "Shapes team priorities with business context."
+
+  [[dimension.rungs]]
+  level      = "P5 Staff"
+  descriptor = "Influences product direction."
+
+  [[dimension.rungs]]
+  level      = "P6 Senior Staff"
+  descriptor = "Influences company strategy."
+
+  [[dimension.rungs]]
+  level      = "P7 Principal"
+  descriptor = "Shapes industry direction."
