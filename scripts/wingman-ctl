@@ -250,6 +250,63 @@ cmd_redeploy_shared() {
   sudo "$script"
 }
 
+preflight_sudo() {
+  # Validate sudo BEFORE anything is mutated. upgrade-all refreshes this
+  # account's CLI first and only reaches sudo at the shared-service
+  # redeploy, so a sudo failure (no rights, password prompt timing out
+  # unattended) used to surface minutes in, leaving a half-upgraded box:
+  # new CLI, stale shared process. Prompt once, up front, while nothing
+  # has been touched; abort before mutation if sudo is unavailable.
+  #
+  # Only the validation moves to the front — the refresh itself still
+  # runs as this account, never root, so the checkout does not fill with
+  # root-owned files the next unprivileged run cannot write.
+  if [ "$(id -u)" = 0 ]; then
+    return 0
+  fi
+  if ! command -v sudo >/dev/null 2>&1; then
+    say "sudo is not available on this box, and the shared-service redeploy"
+    say "  needs it — aborting before anything is touched."
+    return 1
+  fi
+  if [ -t 0 ]; then
+    say "→ validating sudo up front (the shared-service redeploy needs it;"
+    say "  better to learn that now than after the CLI refresh)…"
+    if ! sudo -v; then
+      say "sudo validation failed — aborting before anything is touched."
+      say "  Nothing was upgraded; re-run once sudo works for this account."
+      return 1
+    fi
+  else
+    # No terminal: sudo cannot prompt, so only cached credentials (or a
+    # passwordless rule the operator configured themselves) can work.
+    # Fail fast and say so rather than hang on a prompt nobody can answer
+    # or half-upgrade and discover it at the redeploy step.
+    if ! sudo -n true 2>/dev/null; then
+      say "no terminal and no cached sudo credentials — aborting before"
+      say "  anything is touched. Run 'wg upgrade-all' interactively so"
+      say "  sudo can prompt, or validate sudo first ('sudo -v')."
+      return 1
+    fi
+  fi
+  # Keep the sudo timestamp warm while the CLI refresh runs, so a slow
+  # pull/reinstall does not let it expire before the redeploy step.
+  # Guarded by an exported pid so the re-exec after a self-updating pull
+  # does not stack a second keepalive on the same run.
+  if [ -z "${WINGMAN_SUDO_KEEPALIVE_PID:-}" ]; then
+    (
+      while kill -0 $$ 2>/dev/null; do
+        sleep 60
+        kill -0 $$ 2>/dev/null || break
+        sudo -n -v 2>/dev/null || break
+      done
+    ) </dev/null >/dev/null 2>&1 &
+    WINGMAN_SUDO_KEEPALIVE_PID=$!
+    export WINGMAN_SUDO_KEEPALIVE_PID
+    trap 'kill "$WINGMAN_SUDO_KEEPALIVE_PID" 2>/dev/null' EXIT
+  fi
+}
+
 cmd_upgrade_all() {
   # Everything on this box that runs wingman code (#375): this account's own
   # CLI, then the RFC-048 shared process every tenant talks to. They live in
@@ -266,6 +323,11 @@ cmd_upgrade_all() {
   # tree builds, so it goes FIRST. The shared restart briefly cuts every
   # tenant off, so it goes LAST.
   local cli_ok=1 shared_ok=1 registry_stale=0 shared_rc=0
+
+  # Sudo is validated before either half mutates anything: a sudo failure
+  # discovered at the redeploy step would leave the CLI upgraded and the
+  # shared process stale. Fail here and nothing has been touched.
+  preflight_sudo || return 1
 
   say "→ [1/2] refreshing this account's own CLI (nothing is interrupted)…"
   refresh_own_cli || { cli_ok=0; say "  this account's CLI upgrade FAILED — see above"; }
@@ -572,7 +634,8 @@ case "${1:-}" in
     say "               Does NOT touch the shared service"
     say "  upgrade-all  EVERYTHING on this box: this account's CLI first (nothing is"
     say "               interrupted), then the shared multi-tenant process every tenant"
-    say "               talks to. Needs sudo; says which half did not happen (#375)"
+    say "               talks to. Needs sudo, validated up front before anything is"
+    say "               touched; says which half did not happen (#375)"
     say "  redeploy-shared  pull, then redeploy the RFC-048 shared multi-tenant process"
     say "               (needs sudo; briefly interrupts every tenant on it)"
     say "  keys ...     forward to 'wingman keys' with a working PATH; tenant-scoped"
