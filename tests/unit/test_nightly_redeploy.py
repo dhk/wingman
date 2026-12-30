@@ -120,4 +120,7 @@ def test_installer_writes_scripts_and_units(tmp_path: Path) -> None:
     units = root / "etc/systemd/system"
     service = (units / "wingman-nightly-redeploy.service").read_text()
     assert "ExecStart=/usr/local/lib/wingman/wingman-nightly-redeploy.sh" in service
-    assert "OnCalendar=" in (units / "wingman-nightly-redeploy.timer").read_text()
+    timer = (units / "wingman-nightly-redeploy.timer").read_text()
+    # The zone is explicit: a bare 04:15 is the host's clock zone, which on a
+    # UTC host is the middle of the Pacific evening.
+    assert "OnCalendar=*-*-* 04:15 America/Los_Angeles" in timer
