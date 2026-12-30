@@ -1,8 +1,11 @@
 # Intercom Product Management Ladder (structure paraphrased)
 #
-# RECONSTRUCTION. Levels and dimension structure are the publisher's;
-# every descriptor below is Wingman's paraphrase, not the publisher's
-# wording. Canonical source is linked in `sources` — read it there.
+# RECONSTRUCTION, STRUCTURE ONLY. The dimension (bucket) structure and
+# the Associate-to-Principal level range are the publisher's, per the
+# checked article. The linked ladder PDF was not retrieved (403), so
+# per-level rung descriptors are NOT carried here: `rungs` are
+# intentionally empty until the PDF can be verified at source.
+# Canonical source is linked in `sources` — read it there.
 # `signals`, `probe` and `confusable_with` are Wingman's matcher
 # configuration, not part of the publisher's framework.
 
@@ -15,9 +18,9 @@ version = "blog-2019-updated-2024"
 tier         = "reconstruction"
 license      = "unspecified"
 sources = [
-  "https://www.intercom.com/blog/evolving-your-product-management-career-ladder — Intercom PM ladder post (2019, updated Jul 12, 2024), verified live Dec 28, 2026; linked ladder PDF not retrieved, so this rubric carries bucket structure only",
+  "https://www.intercom.com/blog/evolving-your-product-management-career-ladder — Intercom PM ladder post (2019, updated Jul 12, 2024), verified live Dec 28, 2026; linked ladder PDF not retrieved, so this rubric carries bucket structure only and rungs are intentionally empty until the PDF is verified",
 ]
-disclaimer = "Intercom publishes this ladder; Wingman paraphrases its structure and levels and links to the source rather than reproducing its wording. Intercom does not endorse this tool. Levels are Intercom's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
+disclaimer = "Intercom publishes this ladder; Wingman carries only its bucket structure and level range, with no per-level rung descriptors, because the linked ladder PDF has not been retrieved and verified. Wingman links to the source rather than reproducing its wording. Intercom does not endorse this tool. Levels are Intercom's own and do not map onto any other employer's ladder. Signals, probes and warnings are Wingman's."
 
 [[dimension]]
 id   = "insights_driven"
@@ -30,22 +33,7 @@ signals = [
   "user evidence",
   "research synthesis",
 ]
-
-  [[dimension.rungs]]
-  level      = "Associate PM"
-  descriptor = "Uses insight with guidance."
-
-  [[dimension.rungs]]
-  level      = "PM"
-  descriptor = "Drives decisions from insight independently."
-
-  [[dimension.rungs]]
-  level      = "Senior PM"
-  descriptor = "Sets insight agenda for a product area."
-
-  [[dimension.rungs]]
-  level      = "Principal PM"
-  descriptor = "Shapes company understanding of customers."
+rungs = []  # intentionally empty: ladder PDF not yet verified (see header)
 
 [[dimension]]
 id   = "strategy"
@@ -58,22 +46,7 @@ signals = [
   "roadmap strategy",
   "vision",
 ]
-
-  [[dimension.rungs]]
-  level      = "Associate PM"
-  descriptor = "Contributes to strategy discussions."
-
-  [[dimension.rungs]]
-  level      = "PM"
-  descriptor = "Owns strategy for a feature area."
-
-  [[dimension.rungs]]
-  level      = "Senior PM"
-  descriptor = "Owns strategy for a product area."
-
-  [[dimension.rungs]]
-  level      = "Principal PM"
-  descriptor = "Shapes company product strategy."
+rungs = []  # intentionally empty: ladder PDF not yet verified (see header)
 
 [[dimension]]
 id   = "execution"
@@ -86,22 +59,7 @@ signals = [
   "delivery pace",
   "execution quality",
 ]
-
-  [[dimension.rungs]]
-  level      = "Associate PM"
-  descriptor = "Ships assigned work reliably."
-
-  [[dimension.rungs]]
-  level      = "PM"
-  descriptor = "Drives team delivery end to end."
-
-  [[dimension.rungs]]
-  level      = "Senior PM"
-  descriptor = "Delivers complex multi-team work."
-
-  [[dimension.rungs]]
-  level      = "Principal PM"
-  descriptor = "Delivers company-defining initiatives."
+rungs = []  # intentionally empty: ladder PDF not yet verified (see header)
 
 [[dimension]]
 id   = "driving_outcomes"
@@ -114,22 +72,7 @@ signals = [
   "growth impact",
   "retention impact",
 ]
-
-  [[dimension.rungs]]
-  level      = "Associate PM"
-  descriptor = "Tracks feature metrics."
-
-  [[dimension.rungs]]
-  level      = "PM"
-  descriptor = "Owns area outcome metrics."
-
-  [[dimension.rungs]]
-  level      = "Senior PM"
-  descriptor = "Owns product-area business outcomes."
-
-  [[dimension.rungs]]
-  level      = "Principal PM"
-  descriptor = "Owns company-level outcomes."
+rungs = []  # intentionally empty: ladder PDF not yet verified (see header)
 
 [[dimension]]
 id   = "leadership_behaviours"
@@ -142,19 +85,4 @@ signals = [
   "ownership mindset",
   "stakeholder influence",
 ]
-
-  [[dimension.rungs]]
-  level      = "Associate PM"
-  descriptor = "Collaborates effectively in a team."
-
-  [[dimension.rungs]]
-  level      = "PM"
-  descriptor = "Influences cross-functional partners."
-
-  [[dimension.rungs]]
-  level      = "Senior PM"
-  descriptor = "Mentors PMs; influences leadership."
-
-  [[dimension.rungs]]
-  level      = "Principal PM"
-  descriptor = "Leads product thinking across the company."
+rungs = []  # intentionally empty: ladder PDF not yet verified (see header)
