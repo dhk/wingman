@@ -6819,6 +6819,10 @@ def _probe_bind(host: str, port: int) -> None:
     bind error arrives after the full banner and reads like a crash."""
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     with socket.socket(family, socket.SOCK_STREAM) as probe:
+        # As uvicorn does (#685): without it, connections the previous process
+        # left in TIME_WAIT fail this check for about a minute after a restart,
+        # although nothing is listening. A port with a live listener still fails.
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((host, port))
         except OSError as exc:
