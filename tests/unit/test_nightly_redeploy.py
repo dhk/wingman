@@ -327,7 +327,31 @@ def test_a_failed_reinstall_does_not_claim_the_old_install_survived(tmp_path: Pa
     assert result.returncode == 1
     assert "reinstall" in result.stderr
     assert "new, unverified build" in result.stderr
-    assert "left as they were" not in result.stderr
+    assert "left as it was" not in result.stderr
+
+
+def test_a_failed_pull_says_the_changelog_edit_was_discarded(tmp_path: Path) -> None:
+    """Codex on PR 755: the changelog file is reset before the pull, so a
+    failed pull must not claim the checkout was left untouched."""
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    _exe(stubs / "getent", f"echo 'dhk:x:1000:1000::{home}:/bin/bash'")
+    _exe(
+        stubs / "sudo",
+        'shift 4; case "$*" in *rev-parse\\ --abbrev*) echo main;; *pull*) exit 1;; esac',
+    )
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "wingman-nightly-operator.sh"), "dhk"],
+        env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "changelog_data.py was discarded first" in result.stderr
+    assert "wingman command was left as it was" in result.stderr
 
 
 @pytest.mark.parametrize("user", ["", "root; rm -rf /", "Bad"])
