@@ -253,6 +253,10 @@ transcripts_app = typer.Typer(help="Call transcripts: where they come from (RFC-
 app.add_typer(transcripts_app, name="transcripts")
 sources_app = typer.Typer(help="Configure and dry-run transcript sources.")
 transcripts_app.add_typer(sources_app, name="sources")
+claims_app = typer.Typer(
+    help="Profile claims from a filed transcript, each confirmed before it is stored (#394)."
+)
+transcripts_app.add_typer(claims_app, name="claims")
 opportunities_app = typer.Typer(help="Inspect assessed opportunities and record their stage.")
 app.add_typer(opportunities_app, name="opportunities")
 subjects_app = typer.Typer(
@@ -7801,6 +7805,81 @@ def changes(
     except IngestError as exc:
         typer.echo(f"changes failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+
+
+@claims_app.command("propose")
+def transcript_claims_propose(
+    reviewed_hash: str = typer.Argument(..., help="The review hash the transcript was filed with."),
+    speaker: str = typer.Option(
+        ..., "--speaker", help="Your speaker label, exactly as the transcript shows it."
+    ),
+) -> None:
+    """Extract claims from your own turns; nothing is stored until you confirm each."""
+    configure_logging()
+    from wingman.application.transcript_claims import propose_claims, render_claims
+
+    config = load_config()
+    _require_workspace(config, "proposed")
+    try:
+        provider = get_provider(CapabilityClass.EXTRACT_FAST, config)
+        with Storage(config.db_path) as storage:
+            held, rejected = propose_claims(reviewed_hash, speaker, config, storage, provider)
+    except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
+        typer.echo(f"transcripts claims propose failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(render_claims(held, rejected))
+
+
+@claims_app.command("list")
+def transcript_claims_list() -> None:
+    """Claims still waiting for your confirmation."""
+    configure_logging()
+    from wingman.application.transcript_claims import pending_claims, render_claims
+
+    config = load_config()
+    _require_workspace(config, "listed")
+    with Storage(config.db_path) as storage:
+        typer.echo(render_claims(pending_claims(storage)))
+
+
+@claims_app.command("confirm")
+def transcript_claims_confirm(
+    claim: str = typer.Argument(..., help="The claim's 8-character id."),
+    name: str = typer.Option("", "--name", help="Your own wording for the claim."),
+    detail: str = typer.Option("", "--detail", help="Your own wording for its detail."),
+) -> None:
+    """Store one claim, after reading its quote. The quote itself never changes."""
+    configure_logging()
+    from wingman.application.transcript_claims import confirm_claim
+
+    config = load_config()
+    _require_workspace(config, "changed")
+    try:
+        with Storage(config.db_path) as storage:
+            outcome = confirm_claim(claim, config, storage, name=name, detail=detail)
+    except IngestError as exc:
+        typer.echo(f"transcripts claims confirm failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(outcome)
+
+
+@claims_app.command("reject")
+def transcript_claims_reject(
+    claim: str = typer.Argument(..., help="The claim's 8-character id."),
+) -> None:
+    """Drop one claim; nothing is stored."""
+    configure_logging()
+    from wingman.application.transcript_claims import reject_claim
+
+    config = load_config()
+    _require_workspace(config, "changed")
+    try:
+        with Storage(config.db_path) as storage:
+            dropped = reject_claim(claim, storage)
+    except IngestError as exc:
+        typer.echo(f"transcripts claims reject failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Rejected: {dropped.item.name}. Nothing was stored.")
 
 
 @opportunities_app.command("list")
