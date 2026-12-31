@@ -487,8 +487,7 @@ def similar_people(storage: Storage, name: str | None = None, limit: int = 10) -
             reference="your corpus",
             people=_rank(reference, storage, exclude_person_ids=set(), limit=limit),
         )
-    name_key = " ".join(name.lower().split())
-    person = storage.find_person_by_name_key(name_key)
+    person = storage.find_person_by_name_key(name_key(name))
     if person is None:
         raise IngestError(f"no person named {name!r}; see 'wingman people list'.")
     vectors = _person_vectors(storage)
@@ -516,8 +515,7 @@ def people_like(storage: Storage, names: list[str], limit: int = 10) -> Similari
     references: list[list[float]] = []
     exclude: set[str] = set()
     for name in names:
-        name_key = " ".join(name.lower().split())
-        person = storage.find_person_by_name_key(name_key)
+        person = storage.find_person_by_name_key(name_key(name))
         if person is None:
             raise IngestError(f"no person named {name!r}; see 'wingman people list'.")
         if person.person_id not in vectors:

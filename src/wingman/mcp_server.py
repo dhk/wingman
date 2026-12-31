@@ -3852,7 +3852,7 @@ def ingest_transcript(
         if not reviewed_hash:
             return preview + "\nNothing was filed: pass reviewed_hash from the approved preview."
         with Storage(config.db_path) as storage:
-            if storage.find_person_by_name_key(" ".join(note_for.lower().split())) is None:
+            if storage.find_person_by_name_key(name_key(note_for)) is None:
                 found = _find_person(storage, note_for)
                 hint = found if isinstance(found, str) else f"Use the full name {found.name!r}."
                 return preview + "\nNothing was filed: " + hint

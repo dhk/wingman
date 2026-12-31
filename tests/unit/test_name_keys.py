@@ -121,3 +121,62 @@ def test_a_row_kept_apart_can_still_be_updated(tmp_path: Path) -> None:
         storage.update_person(kept_apart.model_copy(update={"company": "Acme"}))
         again = storage.get_person(kept_apart.person_id)
         assert again is not None and again.company == "Acme"
+
+
+def test_an_old_style_key_still_finds_the_person(tmp_path: Path) -> None:
+    """Callers that built a key the old way (lower-case only) still resolve."""
+    with Storage(tmp_path / "w.db") as storage:
+        storage.add_person(Person(name=NFC, origin=PersonOrigin.MANUAL))
+        old_style = " ".join(NFC.lower().split())
+        found = storage.find_person_by_name_key(old_style)
+        assert found is not None and found.name == NFC
+
+
+def test_an_accented_initiative_resolves_by_its_own_name(tmp_path: Path) -> None:
+    from wingman.application.subjects import add_subject, resolve_subject
+    from wingman.domain.subject import SubjectKind
+
+    with Storage(tmp_path / "w.db") as storage:
+        add_subject(SubjectKind.INITIATIVE, "Café launch", storage)
+        for typed in ("Café launch", "cafe LAUNCH"):
+            ref = resolve_subject(SubjectKind.INITIATIVE, typed, storage)
+            assert ref.label == "Café launch"
+
+
+def test_company_references_in_content_targets_and_subject_payloads_move(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "w.db"
+    _legacy_db(path)
+    conn = sqlite3.connect(path)
+    conn.execute("DELETE FROM schema_migrations WHERE name = '635_name_keys'")
+    conn.execute("DELETE FROM name_key_collisions")
+    # Put the legacy company key back where the first migration moved it.
+    conn.execute("UPDATE company_sources SET company_key = 'société générale'")
+    conn.execute("UPDATE log_links SET subject_id = 'société générale'")
+    conn.execute(
+        "INSERT INTO content_targets (content_id, target_kind, target_id, label, added_at)"
+        " VALUES ('c1', 'company', 'société générale', 'Société Générale', '2026-01-01')"
+    )
+    payload = {
+        "objective_id": "o1",
+        "subject": {"kind": "company", "subject_id": "société générale", "label": "SG"},
+        "goal": "g",
+        "thesis": "t",
+        "next_move": "n",
+    }
+    conn.execute(
+        "INSERT INTO subject_objectives (objective_id, subject_kind, subject_id, payload,"
+        " updated_at) VALUES ('o1', 'company', 'société générale', ?, '2026-01-01')",
+        (json.dumps(payload),),
+    )
+    conn.commit()
+    conn.close()
+    with Storage(path) as storage:
+        conn2 = storage._conn
+        assert conn2.execute("SELECT target_id FROM content_targets").fetchone()[0] == (
+            "societe generale"
+        )
+        row = conn2.execute("SELECT subject_id, payload FROM subject_objectives").fetchone()
+        assert row[0] == "societe generale"
+        assert json.loads(row[1])["subject"]["subject_id"] == "societe generale"

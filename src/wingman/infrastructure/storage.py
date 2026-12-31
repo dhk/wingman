@@ -622,6 +622,12 @@ class Storage:
                     f"SELECT DISTINCT subject_id FROM {table} WHERE subject_kind = 'company'"  # noqa: S608
                 )
             }
+        olds |= {
+            row[0]
+            for row in self._conn.execute(
+                "SELECT DISTINCT target_id FROM content_targets WHERE target_kind = 'company'"
+            )
+        }
         mapping: dict[str, str] = {}
         by_new: dict[str, str] = {}
         for old in sorted(olds):
@@ -674,8 +680,8 @@ class Storage:
                 if has_payload:
                     data = json.loads(raw)
                     subject = data.get("subject") or {}
-                    if subject.get("id") == old:
-                        subject["id"] = changed[old]
+                    if subject.get("subject_id") == old:
+                        subject["subject_id"] = changed[old]
                     self._conn.execute(
                         f"UPDATE {table} SET subject_id = ?, payload = ? WHERE rowid = ?",  # noqa: S608
                         (changed[old], json.dumps(data), rowid),
@@ -685,6 +691,15 @@ class Storage:
                         f"UPDATE {table} SET subject_id = ? WHERE rowid = ?",  # noqa: S608
                         (changed[old], rowid),
                     )
+
+        for rowid, old in self._conn.execute(
+            "SELECT rowid, target_id FROM content_targets WHERE target_kind = 'company'"
+        ).fetchall():
+            if old in changed:
+                self._conn.execute(
+                    "UPDATE content_targets SET target_id = ? WHERE rowid = ?",
+                    (changed[old], rowid),
+                )
 
     def list_name_key_collisions(self) -> list[tuple[str, str, str, str]]:
         """(entity, kept name, renamed name, shared key) recorded by #635's migration."""
@@ -938,11 +953,11 @@ class Storage:
             ) from exc
         self._conn.commit()
 
-    def find_active_item(self, kind: ProfileItemKind, name_key: str) -> ProfileItem | None:
+    def find_active_item(self, kind: ProfileItemKind, key: str) -> ProfileItem | None:
         cursor = self._conn.execute(
             "SELECT payload FROM profile_items WHERE kind = ? AND name_key = ? AND status = ?"
             " ORDER BY created_at DESC LIMIT 1",
-            (kind.value, name_key, ItemStatus.ACTIVE.value),
+            (kind.value, name_key(key), ItemStatus.ACTIVE.value),
         )
         row: tuple[str] | None = cursor.fetchone()
         return ProfileItem.model_validate_json(row[0]) if row else None
@@ -1186,10 +1201,10 @@ class Storage:
             ) from exc
         self._conn.commit()
 
-    def find_subject(self, kind: SubjectKind, name_key: str) -> Subject | None:
+    def find_subject(self, kind: SubjectKind, key: str) -> Subject | None:
         row = self._conn.execute(
             "SELECT payload FROM subjects WHERE kind = ? AND name_key = ?",
-            (kind.value, name_key),
+            (kind.value, name_key(key)),
         ).fetchone()
         return Subject.model_validate_json(row[0]) if row else None
 
@@ -1514,8 +1529,12 @@ class Storage:
         self._mark_changed("person", person.person_id)
         self._conn.commit()
 
-    def find_person_by_name_key(self, name_key: str) -> Person | None:
-        cursor = self._conn.execute("SELECT payload FROM people WHERE name_key = ?", (name_key,))
+    def find_person_by_name_key(self, key: str) -> Person | None:
+        # Normalized here too (#635), so a caller holding an old-style key
+        # still finds the row.
+        cursor = self._conn.execute(
+            "SELECT payload FROM people WHERE name_key = ?", (name_key(key),)
+        )
         row: tuple[str] | None = cursor.fetchone()
         return Person.model_validate_json(row[0]) if row else None
 
