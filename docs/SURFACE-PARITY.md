@@ -258,6 +258,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `ingest_resume_text` |  | Deliberately MCP text payload ingestion; CLI ingest takes a local file. |
 | mcp | `ingest_resume_url` | `ingest` |  |
 | mcp | `ingest_transcript` | `ingest-transcript` | Client-dependent byte upload; transcript URL fetching remains CLI-only. |
+| mcp | `introducer_brief` |  | Deliberately MCP-only: the mandatory include/exclude/edit review is an AskUserQuestion walk in conversation; no CLI equivalent yet. |
 | mcp | `interview_react` | `interview` |  |
 | mcp | `interview_status` |  | Deliberately MCP interview-progress inspection; terminal interview remains an interactive capture wizard. |
 | mcp | `job_criteria` | `criteria review`, `criteria save`, `criteria show` |  |
