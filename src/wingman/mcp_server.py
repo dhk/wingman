@@ -4486,7 +4486,8 @@ def people_pov(name: str, refresh: bool = False) -> str:
 @server.tool()
 def people_deep_dive(name: str, confirmed: bool = False) -> str:
     """One-shot open-web research on a named person (#222): current role,
-    background, public viewpoints, recent activity — with citations.
+    background, public viewpoints, recent activity (newest first), and
+    published ways to reach them — with citations.
 
     The only wingman lookup that reaches the open web (RESEARCH_WEBSEARCH,
     via OpenRouter) and the only one that costs API usage per call — every

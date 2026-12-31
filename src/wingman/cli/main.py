@@ -2449,7 +2449,8 @@ def people_deep_dive(
     yes: bool = typer.Option(False, "--yes", help="Skip both confirmation prompts."),
 ) -> None:
     """One-shot open-web research on a person (#222): current role,
-    background, public viewpoints, recent activity — with citations.
+    background, public viewpoints, recent activity (newest first), and
+    published ways to reach them — with citations.
 
     The only wingman lookup that reaches the open web (via OpenRouter) and
     the only one that costs API usage per call — every other lookup stays
