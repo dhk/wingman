@@ -243,10 +243,12 @@ Do not claim a capability is supported until implemented and tested.
 
 ## Host operations
 
-`wg upgrade-all` refreshes configured per-account CLI installs through
-`wingman-upgrade-all.service`, then the shared multi-tenant process. The
-legacy shape-B servers are being retired; do not assume the per-account list
-is a fixed pair of named people (see CLAUDE.md).
+One nightly job does every deploy on the host (RFC-092, #701):
+`wingman-nightly-redeploy.service` updates the operator's own checkout and
+`wingman` command, redeploys the shared multi-tenant process when `main` has
+moved, and files a Todoist task when it fails. `wg upgrade-all` does the same
+two halves by hand. The per-account shape-B servers and the
+`wingman-upgrade-all` sweep are retired (see CLAUDE.md).
 
 ## Git and Change Scope
 
