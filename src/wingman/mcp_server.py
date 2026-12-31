@@ -5114,6 +5114,31 @@ def opportunities_list() -> str:
 
 
 @server.tool()
+def assessment_diff(opportunity: str) -> str:
+    """Compare a role's last two assessments, requirement by requirement (#499).
+
+    opportunity is the 8-character id opportunities_list prints, or a unique
+    title fragment. Lists each verdict that moved (met → unknown and so on),
+    requirements that appeared or disappeared, and whether the posting text
+    and the profile changed between the runs. When neither changed and
+    verdicts still moved, the reply leads with that: it points at the
+    assessor, not the job, so say it to the user as such rather than as news
+    about the role. Local data only, no model call.
+    """
+    from wingman.application.assessment_diff import assessment_diff as diff_use_case
+    from wingman.application.assessment_diff import render_assessment_diff
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            return render_assessment_diff(diff_use_case(opportunity, storage))
+    except IngestError as exc:
+        return f"assessment_diff failed: {exc}"
+
+
+@server.tool()
 def opportunity_update(
     opportunity: str,
     stage: str = "",

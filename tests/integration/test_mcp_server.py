@@ -125,6 +125,7 @@ def test_all_tools_are_registered() -> None:
         "telemetry",
         "digest",
         "assess_job_url",
+        "assessment_diff",
         "pack",
         "opportunities_list",
         "changes_since",

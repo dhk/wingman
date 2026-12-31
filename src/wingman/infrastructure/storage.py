@@ -25,7 +25,7 @@ from wingman.domain.introducer_brief import IntroducerBriefState
 from wingman.domain.loops import Capture, LoopSession
 from wingman.domain.model_usage import ModelUsage
 from wingman.domain.operator_answer import OperatorAnswer
-from wingman.domain.opportunity import Opportunity, OpportunityEvent
+from wingman.domain.opportunity import AssessmentRun, Opportunity, OpportunityEvent
 from wingman.domain.outreach import OutreachBrief
 from wingman.domain.person import ExternalDocument, NewsItem, Person, PersonDossier, PersonOrigin
 from wingman.domain.persona import Persona
@@ -270,6 +270,18 @@ CREATE INDEX IF NOT EXISTS idx_opportunity_journal_opportunity
     ON opportunity_journal (opportunity_id);
 -- Which pack file was composed for which opportunity (#498): a lookup,
 -- so a custom --out-dir or a later title change no longer hides a pack.
+-- Every assessment of an opportunity, current and superseded (#499). The
+-- opportunities row holds the current one; superseded_by links each earlier
+-- run to the run that replaced it.
+CREATE TABLE IF NOT EXISTS assessment_runs (
+    run_id TEXT PRIMARY KEY,
+    opportunity_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    superseded_by TEXT
+);
+CREATE INDEX IF NOT EXISTS assessment_runs_by_opportunity
+    ON assessment_runs (opportunity_id, created_at);
 CREATE TABLE IF NOT EXISTS opportunity_packs (
     opportunity_id TEXT NOT NULL,
     path TEXT NOT NULL,
@@ -893,7 +905,31 @@ class Storage:
         return changed
 
     def save_opportunity(self, opportunity: Opportunity) -> None:
-        """Insert or replace the opportunity for its source record (assessments evolve)."""
+        """Insert or replace the opportunity for its source record (assessments evolve).
+
+        An opportunity already stored under this id is updated in place, its
+        source record included: a re-fetched posting (#499) is a new source
+        record for the same opportunity.
+        """
+        known = self._conn.execute(
+            "SELECT 1 FROM opportunities WHERE opportunity_id = ?",
+            (opportunity.opportunity_id,),
+        ).fetchone()
+        if known is not None:
+            self._conn.execute(
+                "UPDATE opportunities SET source_record_id = ?, title = ?, status = ?,"
+                " payload = ? WHERE opportunity_id = ?",
+                (
+                    opportunity.source_record_id,
+                    opportunity.title,
+                    opportunity.status.value,
+                    opportunity.model_dump_json(),
+                    opportunity.opportunity_id,
+                ),
+            )
+            self._mark_changed("opportunity", opportunity.opportunity_id)
+            self._conn.commit()
+            return
         self._conn.execute(
             "INSERT INTO opportunities"
             " (opportunity_id, source_record_id, title, status, payload, created_at)"
@@ -917,6 +953,40 @@ class Storage:
         ).fetchone()
         self._mark_changed("opportunity", row[0])
         self._conn.commit()
+
+    def record_assessment_run(self, run: AssessmentRun) -> None:
+        """Append a run and mark the opportunity's previous current run superseded (#499)."""
+        self._conn.execute(
+            "UPDATE assessment_runs SET superseded_by = ?"
+            " WHERE opportunity_id = ? AND superseded_by IS NULL",
+            (run.run_id, run.opportunity_id),
+        )
+        self._conn.execute(
+            "INSERT INTO assessment_runs (run_id, opportunity_id, payload, created_at,"
+            " superseded_by) VALUES (?, ?, ?, ?, NULL)",
+            (run.run_id, run.opportunity_id, run.model_dump_json(), run.created_at.isoformat()),
+        )
+        self._conn.commit()
+
+    def list_assessment_runs(self, opportunity_id: str) -> list[AssessmentRun]:
+        """One opportunity's runs, oldest first; the last is current (#499)."""
+        cursor = self._conn.execute(
+            "SELECT payload, superseded_by FROM assessment_runs WHERE opportunity_id = ?"
+            " ORDER BY created_at, rowid",
+            (opportunity_id,),
+        )
+        # superseded_by lives in its own column, set when a later run lands.
+        return [
+            AssessmentRun.model_validate_json(row[0]).model_copy(update={"superseded_by": row[1]})
+            for row in cursor.fetchall()
+        ]
+
+    def count_assessment_runs(self) -> dict[str, int]:
+        """Runs per opportunity id, for the listing's re-assessment count (#499)."""
+        cursor = self._conn.execute(
+            "SELECT opportunity_id, COUNT(*) FROM assessment_runs GROUP BY opportunity_id"
+        )
+        return {row[0]: int(row[1]) for row in cursor.fetchall()}
 
     def find_opportunity_by_source(self, source_record_id: str) -> Opportunity | None:
         cursor = self._conn.execute(

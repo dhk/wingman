@@ -42,6 +42,7 @@ from wingman.domain import SourceRecord
 from wingman.domain.extraction import ProposedPosting
 from wingman.domain.opportunity import (
     NOT_PUBLISHED,
+    AssessmentRun,
     FitVerdict,
     HardFilterVerdict,
     Opportunity,
@@ -408,12 +409,132 @@ def fetch_job_posting(url: str, config: Config, fetcher: object = None) -> Path:
     return path
 
 
+_SOURCE_LINE = re.compile(r"\ASource: (https://\S+)\s*\n")
+_TRACKING_PARAM = re.compile(r"^(utm_[a-z]+|gh_src|source|ref|lever-source.*)$", re.IGNORECASE)
+
+
+def posting_key(text: str) -> str:
+    """A fetched posting's identity across re-fetches (#499): its normalized URL.
+
+    Read from the 'Source:' line fetch_job_posting writes. Scheme and host
+    are lower-cased, the fragment, a trailing slash and tracking parameters
+    are dropped; any other query parameter (some boards put the job id
+    there) is kept. '' for a posting with no source line: pasted or
+    uploaded text has no identity beyond its own content.
+    """
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    match = _SOURCE_LINE.match(text)
+    if match is None:
+        return ""
+    parts = urlsplit(match.group(1))
+    query = [(k, v) for k, v in parse_qsl(parts.query) if not _TRACKING_PARAM.match(k)]
+    path = parts.path.rstrip("/") or "/"
+    return urlunsplit(("https", parts.netloc.lower(), path, urlencode(sorted(query)), ""))
+
+
+def _posting_hash(text: str) -> str:
+    """The posting's words without the fetch's own Source line, whitespace folded."""
+    body = _SOURCE_LINE.sub("", text, count=1)
+    return hashlib.sha256(fold_whitespace(body).encode("utf-8")).hexdigest()
+
+
+def profile_fingerprint(items: list[ProfileItem]) -> str:
+    """One hash of the active profile an assessment read (#499)."""
+    payload = "\n".join(item.model_dump_json() for item in sorted(items, key=lambda i: i.item_id))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _stored_posting_key(opportunity: Opportunity, config: Config, storage: Storage) -> str:
+    """The stored key, or for a row saved before #499 the key of its archived text."""
+    if opportunity.posting_key:
+        return opportunity.posting_key
+    record = storage.get_source_record(opportunity.source_record_id)
+    if record is None:
+        return ""
+    path = Path(record.source_locator)
+    if not path.is_absolute():
+        path = config.data_dir / path
+    try:
+        with path.open(encoding="utf-8") as handle:
+            return posting_key(handle.readline() + "\n")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def _find_existing(
+    record: SourceRecord, key: str, config: Config, storage: Storage
+) -> Opportunity | None:
+    """The opportunity this assessment re-assesses, if any (#499).
+
+    The same source record first. Otherwise, for a fetched posting, the
+    newest opportunity whose posting has the same key: a re-fetch whose text
+    changed is still the same job, so it supersedes rather than duplicates.
+    """
+    same_record = storage.find_opportunity_by_source(record.record_id)
+    if same_record is not None or not key:
+        return same_record
+    matches = [
+        opportunity
+        for opportunity in storage.list_opportunities()
+        if _stored_posting_key(opportunity, config, storage) == key
+    ]
+    return max(matches, key=lambda o: o.assessed_at or o.created_at) if matches else None
+
+
+def _save_with_run(
+    opportunity: Opportunity,
+    existing: Opportunity | None,
+    key: str,
+    posting_hash: str,
+    fingerprint: str,
+    prompts: str,
+    storage: Storage,
+) -> Opportunity:
+    """Save the opportunity as current and append the run to its history (#499)."""
+    now = datetime.now(UTC)
+    update: dict[str, object] = {"posting_key": key, "assessed_at": now}
+    if existing is not None:
+        update |= {"opportunity_id": existing.opportunity_id, "created_at": existing.created_at}
+    opportunity = opportunity.model_copy(update=update)
+    if existing is not None and not storage.list_assessment_runs(existing.opportunity_id):
+        # A row from before #499: keep what it said as the first run, so the
+        # re-assessment below has something to be compared with.
+        storage.record_assessment_run(
+            AssessmentRun(
+                opportunity_id=existing.opportunity_id,
+                source_record_id=existing.source_record_id,
+                requirements=existing.requirements,
+                assessments=existing.assessments,
+                filtered=existing.filtered,
+                backfilled=True,
+                created_at=existing.assessed_at or existing.created_at,
+            )
+        )
+    storage.save_opportunity(opportunity)
+    storage.record_assessment_run(
+        AssessmentRun(
+            opportunity_id=opportunity.opportunity_id,
+            source_record_id=opportunity.source_record_id,
+            requirements=opportunity.requirements,
+            assessments=opportunity.assessments,
+            filtered=opportunity.filtered,
+            posting_hash=posting_hash,
+            profile_fingerprint=fingerprint,
+            prompts=prompts,
+            created_at=now,
+        )
+    )
+    return opportunity
+
+
 def _record_filtered(
     record: SourceRecord,
     reused: bool,
     title: str,
     judged: ScoredOpening,
     existing: Opportunity | None,
+    lineage: tuple[str, str, str],
     storage: Storage,
 ) -> AssessReport:
     """Save a filtered verdict in place of an assessment (#500)."""
@@ -431,11 +552,10 @@ def _record_filtered(
         assessments=[],
         filtered=verdict,
     )
-    if existing is not None:
-        opportunity = opportunity.model_copy(
-            update={"opportunity_id": existing.opportunity_id, "created_at": existing.created_at}
-        )
-    storage.save_opportunity(opportunity)
+    key, posting_hash, fingerprint = lineage
+    opportunity = _save_with_run(
+        opportunity, existing, key, posting_hash, fingerprint, "hard-filter", storage
+    )
     _logger.info(
         "assess source=%s reused=%s title=%r filtered=%r", record.record_id, reused, title, verdict
     )
@@ -474,7 +594,9 @@ def assess_job(
     text = _read_job(job_path)
     record, reused = _persist_source(job_path, text, config, storage)
     title = _job_title(text, job_path)
-    existing = storage.find_opportunity_by_source(record.record_id)
+    key = posting_key(text)
+    existing = _find_existing(record, key, config, storage)
+    lineage = (key, _posting_hash(text), profile_fingerprint(items))
 
     # The same hard filters the overnight judge applies, before the two
     # costlier calls (#500). A posting that fails one is recorded, not
@@ -497,7 +619,7 @@ def assess_job(
             ) from exc
         if judged.filtered:
             return _record_filtered(
-                record, reused, judged.title.strip() or title, judged, existing, storage
+                record, reused, judged.title.strip() or title, judged, existing, lineage, storage
             )
 
     requirements, rejected, extract_model, posting = _extract_requirements(
@@ -525,11 +647,8 @@ def assess_job(
         assessments=assessments,
         posting=posting,
     )
-    if existing is not None:
-        opportunity = opportunity.model_copy(
-            update={"opportunity_id": existing.opportunity_id, "created_at": existing.created_at}
-        )
-    storage.save_opportunity(opportunity)
+    prompts = f"{REQUIREMENTS_PROMPT_VERSION}+{ASSESSMENT_PROMPT_VERSION}"
+    opportunity = _save_with_run(opportunity, existing, *lineage, prompts, storage)
 
     models = {
         "extract_fast": extract_model,
