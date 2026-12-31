@@ -217,3 +217,17 @@ def test_a_save_for_an_existing_person_does_not_re_follow_them(workspace: Path) 
         save_person_dossier("Scott Brady", "Findings.", storage)
         following = storage.watchlist_members(FOLLOWING_LIST)
     assert following == []
+
+
+def test_the_dossier_asks_for_published_reachability_and_newest_activity_first() -> None:
+    """#251's Tyson run had no contact route because the prompt never asked
+    for one, and buried the newest activity. The ask stays limited to routes
+    the person publishes: never a personal address, phone or guessed email."""
+    provider = ScriptedProvider("ok")
+    research_person_dossier("Scott Brady", provider)
+    assert provider.last_request is not None
+    system = provider.last_request.system
+    assert "Public Reachability" in system
+    assert "newest first" in system
+    assert "Never a personal email address, phone number or home address" in system
+    assert "most recent dated activity first" in build_dossier_prompt("Scott Brady")

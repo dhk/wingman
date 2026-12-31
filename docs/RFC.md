@@ -2077,3 +2077,57 @@ licence confirmed — slugs are not guessed. SFIA remains cite/link only.
 **Revisit if** a publisher grants verbatim reuse (promote that rubric to
 first_party with its own words), GitLab URLs/licence are verified, or
 O*NET's CC BY spine is ingested.
+
+## RFC-099: Decisions and claims — which writes need the user's confirmation (#505) — Durable decision
+
+**Decision (Dec 31, 2026).** Every write is either a *decision* or a *claim*,
+and the kind sets the gate. RFC-076 settled this for opportunity writes. This
+entry makes it the rule for every writer, present and future.
+
+**The test.** Will a later assessment, POV card, brief or pack quote this back
+as something the user said, or about the user or someone in their life? If
+yes, it is a claim. Whether the write touches disk is not the test.
+
+- **Decisions** are about the user's own process, reversible by a later
+  write, and journaled so the history survives. Examples: an opportunity's
+  stage, a digest verdict (done, mute, snooze), heap heat, a priority, a
+  kill. A decision needs no echo. Whatever surface makes it is the consent:
+  a click in the web UI, an MCP call, or a typed CLI command.
+- **Claims** are assertions later work will cite. Examples: profile items,
+  banked answers, corpus additions, commentary, relationship log entries,
+  saved criteria, an opportunity's working note. A claim keeps its gate. On
+  MCP, nothing is stored until the user has seen the exact text and the
+  call carries `confirmed=true`, or an equivalent gate that echoes the text
+  first (BP-06, `qa_capture`'s never-silently rule). On the CLI, the user
+  typed the text, so typing it is the confirmation.
+
+**Mixed calls.** A call that carries both kinds is gated as a claim. When the
+claim is unconfirmed, nothing is saved, including the decision riding with
+it, and the exact text to show comes back (RFC-076's rule for a stage plus a
+note).
+
+**What a decision may not do.** A decision-shaped write must not create
+evidence. It never writes to the profile, the answer bank, the corpus or the
+relationship log, and no assessment cites it. A per-opportunity working note
+must never go through `qa_capture`, whose default destination is the
+profile: it would come back as a cited career achievement.
+
+**Not covered here.** A paid model call has its own confirmation before
+spend, as with the deep dives' `confirmed=true`. That gate is about money,
+not about what is said, and it applies to both kinds.
+
+**Alternatives.** Gating every write the same way, which means a
+confirmation dialog per click that nobody would use. Skipping gates for any
+UI write, which opens a path for evidence to be stored without consent.
+Deciding per tool, which is how the same question came up three times in
+#505 (`opportunity_update`, the digest's done verdict, artifact kinds) with
+the risk of three different answers.
+
+**Rationale.** Consent attaches to what will be quoted back, because that is
+what can misrepresent the user. A stage, a snooze or a mute can be wrong and
+corrected the next morning, and the journal shows what happened. A claim
+that is wrong becomes evidence every later assessment repeats.
+
+**Revisit if** a decision-shaped write starts feeding something that is
+cited, such as a stage feeding an assessment's text. That write becomes a
+claim, and this entry should say so.
