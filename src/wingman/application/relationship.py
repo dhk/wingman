@@ -27,7 +27,12 @@ from pydantic import BaseModel
 from wingman.application.ingest import IngestError
 from wingman.application.people import match_people
 from wingman.domain.person import Person
-from wingman.domain.relationship import EvidenceTier, RelationshipLogEntry, RelationshipObjective
+from wingman.domain.relationship import (
+    EvidenceTier,
+    Owes,
+    RelationshipLogEntry,
+    RelationshipObjective,
+)
 from wingman.domain.source_record import SourceRecord
 from wingman.infrastructure.config import Config
 from wingman.infrastructure.logs import get_logger
@@ -224,6 +229,7 @@ def log_interaction(
     storage: Storage,
     evidence_tier: EvidenceTier = EvidenceTier.OBSERVED,
     source_url: str = "",
+    owes: Owes | None = None,
 ) -> LogReport:
     """Record what actually happened with a person — the qa_capture way
     (RFC-036): deterministic, person-attributed. The raw material a future
@@ -257,6 +263,8 @@ def log_interaction(
         raise IngestError("the note is empty — nothing was logged.")
     source_url = source_url.strip()
     tier_line = f"Evidence: {evidence_tier.value}\n"
+    if owes is not None:
+        tier_line += f"Owes: {owes.value}\n"
     source_line = f"Source: {source_url}\n" if source_url else ""
     content = f"# Relationship log\n\nPerson: {person.name}\n{tier_line}{source_line}\n{note}\n"
     content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -281,6 +289,7 @@ def log_interaction(
         note=note,
         evidence_tier=evidence_tier,
         source_url=source_url,
+        owes=owes,
     )
     storage.add_log_entry(entry)
     _logger.info("relationship logged person=%s evidence_tier=%s", person.name, evidence_tier.value)
@@ -296,6 +305,8 @@ def list_log(name: str, storage: Storage) -> tuple[Person, list[RelationshipLogE
 def render_log_entry(entry: RelationshipLogEntry) -> str:
     when = entry.happened_at.date().isoformat()
     tag = "" if entry.evidence_tier is EvidenceTier.OBSERVED else " [endorsed]"
+    if entry.owes is not None:
+        tag += " [waiting on me]" if entry.owes is Owes.ME else " [waiting on them]"
     source = f"  (source: {entry.source_url})" if entry.source_url else ""
     return f"{when}{tag}  {entry.note}{source}"
 

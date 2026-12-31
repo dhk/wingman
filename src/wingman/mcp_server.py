@@ -2357,6 +2357,36 @@ def relationship_objective(
 
 
 @server.tool()
+def commitments(action: str = "list", item: str = "") -> str:
+    """Who owes whom what, across every relationship (#435).
+
+    action is 'list' (open commitments, grouped "Waiting on me" and
+    "Waiting on them", oldest first, each with an 8-character id) or
+    'done' (mark `item`, that id, done so it drops off the list).
+
+    Built only from what the user tagged: relationship_log entries saved
+    with owes='me' or owes='them', plus each saved objective's next move,
+    which is always the user's own step. Nothing is inferred from notes.
+    Mark one done only when the user says it is.
+    """
+    from wingman.application.commitments import mark_done, open_commitments, render_commitments
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            if action == "list":
+                return render_commitments(open_commitments(storage))
+            if action == "done":
+                done = mark_done(item, storage)
+                return f"Done: {done.person}: {done.text}. It is off the list."
+    except IngestError as exc:
+        return f"commitments failed: {exc}"
+    return f"unknown action {action!r}; use 'list' or 'done'."
+
+
+@server.tool()
 def relationship_log(
     person: str,
     note: str = "",
@@ -2365,6 +2395,7 @@ def relationship_log(
     source_url: str = "",
     subject_kind: str = "person",
     links: list[str] | None = None,
+    owes: str = "",
 ) -> str:
     """Record what actually happened with a watched person (RFC-037):
     'coffee with R., discussed the eval harness role' — the qa_capture
@@ -2383,6 +2414,12 @@ def relationship_log(
     nothing. An opportunity note goes into its journal (RFC-076) and is
     always 'observed'. 'list' on any kind shows its whole timeline,
     including entries linked to it from elsewhere.
+
+    owes (#435) tags the entry as a commitment: 'me' when the user owes the
+    next step (a reply, a deck, a decision), 'them' when the other person
+    does. Set it only when the user says so; never infer it from the note.
+    Tagged entries appear in the commitments tool until marked done.
+    Person entries only.
 
     evidence_tier (RFC-073) is 'observed' (default) or 'endorsed'.
 
@@ -2429,7 +2466,7 @@ def relationship_log(
         resolve_subject,
         timeline,
     )
-    from wingman.domain.relationship import EvidenceTier
+    from wingman.domain.relationship import EvidenceTier, Owes
     from wingman.domain.subject import SubjectKind
 
     config = _ready_config()
@@ -2444,6 +2481,9 @@ def relationship_log(
                 except ValueError:
                     valid = ", ".join(entry.value for entry in EvidenceTier)
                     return f"unknown evidence_tier {evidence_tier!r}; use one of: {valid}."
+                owed = owes.strip().lower()
+                if owed and owed not in {o.value for o in Owes}:
+                    return f"unknown owes {owes!r}; use 'me' or 'them', or leave it empty."
                 report = log_for_subject(
                     kind,
                     person,
@@ -2453,6 +2493,7 @@ def relationship_log(
                     evidence_tier=tier,
                     source_url=source_url,
                     links=links,
+                    owes=Owes(owed) if owed else None,
                 )
                 tier_note = f" [{tier.value}]" if tier is EvidenceTier.ENDORSED else ""
                 where = (

@@ -252,8 +252,10 @@ transcripts_app = typer.Typer(help="Call transcripts: where they come from (RFC-
 app.add_typer(transcripts_app, name="transcripts")
 sources_app = typer.Typer(help="Configure and dry-run transcript sources.")
 transcripts_app.add_typer(sources_app, name="sources")
+commitments_app = typer.Typer(help="Who owes whom what, from the commitments you tagged (#435).")
 opportunities_app = typer.Typer(help="Inspect assessed opportunities and record their stage.")
 app.add_typer(opportunities_app, name="opportunities")
+app.add_typer(commitments_app, name="commitments")
 subjects_app = typer.Typer(
     help="Initiatives and content pieces, and the timeline of any subject (RFC-089)."
 )
@@ -6899,6 +6901,12 @@ def log_interaction_cmd(
         "--link",
         help="Another subject this event concerns, as kind:name (repeatable).",
     ),
+    owes: str = typer.Option(
+        "",
+        "--owes",
+        help="Tag it as a commitment: 'me' if you owe the next step, 'them' if they do "
+        "(#435). See 'wingman commitments list'.",
+    ),
 ) -> None:
     """Record an interaction with a watched person (RFC-037): 'coffee with
     R., discussed the eval harness role'. Deterministic, zero model calls
@@ -6911,14 +6919,26 @@ def log_interaction_cmd(
     """
     configure_logging()
     from wingman.application.subjects import log_for_subject, parse_kind
+    from wingman.domain.relationship import Owes
     from wingman.domain.subject import SubjectKind
 
     config = load_config()
     _require_workspace(config, "logged")
     try:
         subject_kind = parse_kind(kind)
+        owed = owes.strip().lower()
+        if owed and owed not in {o.value for o in Owes}:
+            raise IngestError(f"unknown --owes {owes!r}; use 'me' or 'them'.")
         with Storage(config.db_path) as storage:
-            report = log_for_subject(subject_kind, person, note, config, storage, links=link)
+            report = log_for_subject(
+                subject_kind,
+                person,
+                note,
+                config,
+                storage,
+                links=link,
+                owes=Owes(owed) if owed else None,
+            )
     except IngestError as exc:
         typer.echo(f"log failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -7775,6 +7795,37 @@ def changes(
     except IngestError as exc:
         typer.echo(f"changes failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+
+
+@commitments_app.command("list")
+def commitments_list() -> None:
+    """Open commitments: waiting on me, then waiting on them, oldest first."""
+    configure_logging()
+    from wingman.application.commitments import open_commitments, render_commitments
+
+    config = load_config()
+    _require_workspace(config, "listed")
+    with Storage(config.db_path) as storage:
+        typer.echo(render_commitments(open_commitments(storage)))
+
+
+@commitments_app.command("done")
+def commitments_done(
+    item: str = typer.Argument(..., help="The 8-character id the list prints."),
+) -> None:
+    """Mark a commitment done; it drops off the list."""
+    configure_logging()
+    from wingman.application.commitments import mark_done
+
+    config = load_config()
+    _require_workspace(config, "changed")
+    try:
+        with Storage(config.db_path) as storage:
+            done = mark_done(item, storage)
+    except IngestError as exc:
+        typer.echo(f"commitments done failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Done: {done.person}: {done.text}. It is off the list.")
 
 
 @opportunities_app.command("list")

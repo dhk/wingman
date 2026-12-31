@@ -36,7 +36,7 @@ from wingman.application.relationship import (
     save_objective,
 )
 from wingman.application.similarity import company_key
-from wingman.domain.relationship import EvidenceTier
+from wingman.domain.relationship import EvidenceTier, Owes
 from wingman.domain.source_record import SourceRecord
 from wingman.domain.subject import (
     RECORD_KINDS,
@@ -191,6 +191,7 @@ def log_for_subject(
     evidence_tier: EvidenceTier = EvidenceTier.OBSERVED,
     source_url: str = "",
     links: list[str] | None = None,
+    owes: Owes | None = None,
 ) -> SubjectLogReport:
     """Log what happened against one subject, linked to any others.
 
@@ -205,9 +206,19 @@ def log_for_subject(
     if not note.strip():
         raise IngestError("the note is empty — nothing was logged.")
     source_url = source_url.strip()
+    if owes is not None and kind is not SubjectKind.PERSON:
+        raise IngestError(
+            "only an entry about a person can be tagged as owed (#435); nothing was logged."
+        )
     if kind is SubjectKind.PERSON:
         report = log_interaction(
-            primary.label, note, config, storage, evidence_tier=evidence_tier, source_url=source_url
+            primary.label,
+            note,
+            config,
+            storage,
+            evidence_tier=evidence_tier,
+            source_url=source_url,
+            owes=owes,
         )
         entry_id, source_path = report.entry.entry_id, report.source_path
     elif kind is SubjectKind.OPPORTUNITY:

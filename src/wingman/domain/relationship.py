@@ -59,6 +59,13 @@ class RelationshipObjective(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class Owes(StrEnum):
+    """Who owes the next step on a logged commitment (#435), as the user tagged it."""
+
+    ME = "me"
+    THEM = "them"
+
+
 class RelationshipLogEntry(BaseModel):
     """One recorded interaction with a person — what actually happened.
 
@@ -82,4 +89,7 @@ class RelationshipLogEntry(BaseModel):
     note: str
     evidence_tier: EvidenceTier = EvidenceTier.OBSERVED
     source_url: str = ""
+    # Set when the user tagged this entry as a commitment (#435): who owes
+    # the next step. None for an ordinary entry. Never inferred.
+    owes: Owes | None = None
     happened_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

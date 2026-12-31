@@ -444,6 +444,36 @@ def _relationship_review_actions(storage: Storage) -> list[ActionItem]:
     return actions
 
 
+def _stale_commitment_actions(storage: Storage) -> list[ActionItem]:
+    """A commitment waiting on the user for two weeks earns a nudge (#435).
+
+    One triageable action per item, so mute and snooze apply to that one.
+    Only "waiting on me": what someone else owes the user is theirs to send.
+    """
+    from wingman.application.commitments import STALE_AFTER_DAYS, open_commitments
+    from wingman.domain.relationship import Owes
+
+    now = datetime.now(UTC)
+    actions: list[ActionItem] = []
+    for item in open_commitments(storage):
+        age = item.age_days(now)
+        if item.owes is not Owes.ME or age < STALE_AFTER_DAYS:
+            continue
+        actions.append(
+            ActionItem(
+                what=f"Follow through with {item.person}",
+                why=f'waiting on you for {age} day(s): "{item.text}"',
+                who=item.person,
+                evidence=[
+                    f"done? say so, or: wingman commitments done {item.short_id}",
+                    f"commitment: {item.short_id}",
+                ],
+                key=f"commitment:{item.short_id}",
+            )
+        )
+    return actions
+
+
 def _heap_hot_action(storage: Storage) -> ActionItem | None:
     """Hot heap items sitting unsorted earn one digest nudge (#113); cold
     ones never do — heat is the only judgment captured at drop time, and
@@ -770,6 +800,7 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
     if review is not None:
         actions.append(review)
     actions.extend(_relationship_review_actions(storage))
+    actions.extend(_stale_commitment_actions(storage))
     heap_action = _heap_hot_action(storage)
     if heap_action is not None:
         actions.append(heap_action)
