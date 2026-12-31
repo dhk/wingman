@@ -29,6 +29,7 @@ from wingman.application.company_feeds import is_company_anchor
 from wingman.application.job_scoring import load_criteria
 from wingman.application.people import FOLLOWING_LIST
 from wingman.application.similarity import company_key
+from wingman.domain.names import name_key
 from wingman.domain.person import Person, PersonOrigin
 from wingman.domain.profile import ItemStatus, ProfileItemKind
 from wingman.infrastructure.broadcast import (
@@ -260,7 +261,9 @@ def _interview_completeness(storage: Storage) -> list[InterviewCompleteness]:
 
 
 def _opportunity_completeness(storage: Storage) -> OpportunityCompleteness:
-    return OpportunityCompleteness(assessed=len(storage.list_opportunities()))
+    # A role a hard filter stopped (#500) was never assessed.
+    assessed = [o for o in storage.list_opportunities() if o.filtered is None]
+    return OpportunityCompleteness(assessed=len(assessed))
 
 
 def _values_completeness(storage: Storage) -> ValuesCompleteness:
@@ -566,9 +569,7 @@ def _split_people(storage: Storage) -> tuple[list[Person], int, Counter[str]]:
     """
     log_counts = Counter(entry.person_id for entry in storage.list_log_entries())
     followed_keys = {
-        " ".join(name.lower().split())
-        for kind, name in storage.all_watchlist_members()
-        if kind == "person"
+        name_key(name) for kind, name in storage.all_watchlist_members() if kind == "person"
     }
     followed: list[Person] = []
     unfollowed = 0

@@ -120,6 +120,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `objective review` | `relationship_objective` |  |
 | cli | `objective save` | `relationship_objective` |  |
 | cli | `objective show` | `relationship_objective` |  |
+| cli | `opportunities diff` | `assessment_diff` |  |
 | cli | `opportunities history` | `opportunity_update` |  |
 | cli | `opportunities list` | `opportunities_list` |  |
 | cli | `opportunities update` | `opportunity_update` |  |
@@ -222,6 +223,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `assess_job` | `assess` |  |
 | mcp | `assess_job_file` | `assess` |  |
 | mcp | `assess_job_url` | `assess` |  |
+| mcp | `assessment_diff` | `opportunities diff` |  |
 | mcp | `backup` | `backup` |  |
 | mcp | `briefing` |  | Deliberately MCP overview for conversation, with no exact CLI operation; today reports release history. |
 | mcp | `career_profile` |  | Deliberately MCP read of the canonical profile; profile CLI subcommands edit/list items. |

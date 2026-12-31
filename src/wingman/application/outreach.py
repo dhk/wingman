@@ -24,6 +24,7 @@ from wingman.application.evidence import fold_whitespace
 from wingman.application.ingest import IngestError
 from wingman.application.similarity import corpus_alignment
 from wingman.domain.corpus import CorpusDocument
+from wingman.domain.names import name_key
 from wingman.domain.outreach import OutreachBrief, OutreachPurpose, TalkingPoint
 from wingman.infrastructure.logs import get_logger
 from wingman.infrastructure.storage import CorpusSearchError, Storage
@@ -128,8 +129,7 @@ def build_outreach_brief(
     purpose: OutreachPurpose = OutreachPurpose.INTRODUCTION,
 ) -> OutreachReport:
     """Build (or rebuild) the outreach brief for a person. Drafts only — never sends."""
-    name_key = " ".join(name.lower().split())
-    person = storage.find_person_by_name_key(name_key)
+    person = storage.find_person_by_name_key(name_key(name))
     if person is None:
         raise IngestError(f"no person named {name!r}; see 'wingman people list'.")
     card = storage.get_pov_card(person.person_id)

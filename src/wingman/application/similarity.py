@@ -16,6 +16,7 @@ import re
 from pydantic import BaseModel, Field
 
 from wingman.application.ingest import IngestError
+from wingman.domain.names import name_key
 from wingman.infrastructure.logs import get_logger
 from wingman.infrastructure.storage import Storage
 from wingman.providers.embeddings import (
@@ -191,7 +192,8 @@ class _CompanySignal(BaseModel):
 
 
 def company_key(name: str) -> str:
-    return " ".join(name.lower().split())
+    """A company's match key: the shared name key (#635)."""
+    return name_key(name)
 
 
 def _appears_as_a_whole_word(key: str, haystack: str) -> bool:
@@ -232,7 +234,8 @@ def infer_company_from_title(title: str, storage: Storage) -> str | None:
     Matching is whole-word (see `_appears_as_a_whole_word`); the longest
     matching key still wins, so a specific name beats a generic one.
     """
-    lowered = " ".join(title.lower().split())
+    # Folded like the keys it is searched for (#635).
+    lowered = name_key(title)
     candidates: dict[str, str] = {}
     for person in storage.list_people():
         if person.company:
@@ -484,8 +487,7 @@ def similar_people(storage: Storage, name: str | None = None, limit: int = 10) -
             reference="your corpus",
             people=_rank(reference, storage, exclude_person_ids=set(), limit=limit),
         )
-    name_key = " ".join(name.lower().split())
-    person = storage.find_person_by_name_key(name_key)
+    person = storage.find_person_by_name_key(name_key(name))
     if person is None:
         raise IngestError(f"no person named {name!r}; see 'wingman people list'.")
     vectors = _person_vectors(storage)
@@ -513,8 +515,7 @@ def people_like(storage: Storage, names: list[str], limit: int = 10) -> Similari
     references: list[list[float]] = []
     exclude: set[str] = set()
     for name in names:
-        name_key = " ".join(name.lower().split())
-        person = storage.find_person_by_name_key(name_key)
+        person = storage.find_person_by_name_key(name_key(name))
         if person is None:
             raise IngestError(f"no person named {name!r}; see 'wingman people list'.")
         if person.person_id not in vectors:
