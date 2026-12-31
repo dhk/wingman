@@ -270,6 +270,17 @@ CREATE INDEX IF NOT EXISTS idx_opportunity_journal_opportunity
     ON opportunity_journal (opportunity_id);
 -- Which pack file was composed for which opportunity (#498): a lookup,
 -- so a custom --out-dir or a later title change no longer hides a pack.
+-- Profile claims proposed from one speaker's own turns of a filed call
+-- transcript (#394), each waiting for the user to confirm its quote.
+-- Nothing here is in the profile until confirmed.
+CREATE TABLE IF NOT EXISTS transcript_claim_proposals (
+    proposal_id TEXT PRIMARY KEY,
+    source_record_id TEXT NOT NULL,
+    speaker TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS opportunity_packs (
     opportunity_id TEXT NOT NULL,
     path TEXT NOT NULL,
@@ -917,6 +928,39 @@ class Storage:
         ).fetchone()
         self._mark_changed("opportunity", row[0])
         self._conn.commit()
+
+    def add_transcript_claim_proposal(
+        self, proposal_id: str, source_record_id: str, speaker: str, payload: str
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO transcript_claim_proposals"
+            " (proposal_id, source_record_id, speaker, status, payload, created_at)"
+            " VALUES (?, ?, ?, 'pending', ?, ?)",
+            (proposal_id, source_record_id, speaker, payload, datetime.now(UTC).isoformat()),
+        )
+        self._conn.commit()
+
+    def list_transcript_claim_proposals(
+        self, status: str = "pending"
+    ) -> list[tuple[str, str, str, str]]:
+        """(proposal_id, source_record_id, speaker, payload), oldest first (#394)."""
+        return [
+            (row[0], row[1], row[2], row[3])
+            for row in self._conn.execute(
+                "SELECT proposal_id, source_record_id, speaker, payload"
+                " FROM transcript_claim_proposals WHERE status = ? ORDER BY created_at, rowid",
+                (status,),
+            )
+        ]
+
+    def set_transcript_claim_status(self, proposal_id: str, status: str) -> bool:
+        cursor = self._conn.execute(
+            "UPDATE transcript_claim_proposals SET status = ?"
+            " WHERE proposal_id = ? AND status = 'pending'",
+            (status, proposal_id),
+        )
+        self._conn.commit()
+        return cursor.rowcount == 1
 
     def find_opportunity_by_source(self, source_record_id: str) -> Opportunity | None:
         cursor = self._conn.execute(

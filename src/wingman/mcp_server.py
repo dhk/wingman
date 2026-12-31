@@ -3820,6 +3820,75 @@ def corpus_list() -> str:
 
 
 @server.tool()
+def transcript_claims(
+    action: str = "list",
+    reviewed_hash: str = "",
+    speaker: str = "",
+    claim: str = "",
+    name: str = "",
+    detail: str = "",
+) -> str:
+    """Profile claims from a filed call transcript, each confirmed by the user (#394).
+
+    action:
+    - 'propose': extract achievements and skills from ONE speaker's own turns
+      of a transcript already filed with ingest_transcript (reviewed_hash is
+      the review hash it gave). speaker is that speaker's label exactly as
+      the transcript shows it. Speaker labels are machine-generated and can
+      be wrong, so ask the user which label is them first; never guess.
+      Only their own words in the Transcript tab are read, never Gemini's
+      notes. Nothing is stored in the profile: each claim waits as a
+      proposal with an 8-character id.
+    - 'list': the proposals still waiting.
+    - 'confirm': store claim (the id) after the user has read its quote and
+      said yes. name/detail are the user's own rewording of the claim, if
+      they gave one; the quote is never changed, because it is what the
+      transcript says. Confirm one claim per user yes, never in bulk.
+    - 'reject': drop claim. When a quote misstates what the user said (a
+      misheard word, a stutter), reject it, then offer to capture the fact
+      in their own words with qa_capture.
+
+    Show every quote exactly as returned, with its transcription-damage
+    warnings. Costs one extraction model call per 'propose'.
+    """
+    from wingman.application.transcript_claims import (
+        confirm_claim,
+        pending_claims,
+        propose_claims,
+        reject_claim,
+        render_claims,
+    )
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            if action == "propose":
+                if not reviewed_hash.strip() or not speaker.strip():
+                    return "propose needs reviewed_hash and speaker. Nothing was proposed."
+                held, rejected = propose_claims(
+                    reviewed_hash,
+                    speaker,
+                    config,
+                    storage,
+                    get_provider(CapabilityClass.EXTRACT_FAST, config),
+                )
+                return render_claims(held, rejected)
+            if action == "list":
+                return render_claims(pending_claims(storage))
+            if action == "confirm":
+                item = confirm_claim(claim, storage, name=name, detail=detail)
+                return f"Added to your profile: {item.kind.value}: {item.name}."
+            if action == "reject":
+                dropped = reject_claim(claim, storage)
+                return f"Rejected: {dropped.item.name}. Nothing was stored."
+    except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
+        return f"transcript_claims failed: {exc}"
+    return f"unknown action {action!r}; use propose, list, confirm or reject."
+
+
+@server.tool()
 def ingest_transcript(
     content_base64: str, filename: str, note_for: str = "", reviewed_hash: str = ""
 ) -> str:
