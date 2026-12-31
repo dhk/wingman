@@ -528,6 +528,18 @@ def _save_with_run(
     return opportunity
 
 
+def _readable_criteria(config: Config) -> str | None:
+    """The saved criteria, or an IngestError the assess surfaces already report."""
+    try:
+        return load_criteria(config)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise IngestError(
+            f"the job criteria file could not be read ({exc}), so the hard filters could "
+            "not be checked. Nothing was assessed. Fix the file, or ask for a full "
+            "assessment to skip the check."
+        ) from exc
+
+
 def _record_filtered(
     record: SourceRecord,
     reused: bool,
@@ -538,7 +550,12 @@ def _record_filtered(
     storage: Storage,
 ) -> AssessReport:
     """Save a filtered verdict in place of an assessment (#500)."""
-    verdict = HardFilterVerdict(clause=judged.hard_filter_clause, quote=judged.hard_filter_quote)
+    verdict = HardFilterVerdict(
+        clause=judged.hard_filter_clause,
+        quote=judged.hard_filter_quote,
+        judged_by=judged.judged_by,
+        prompt_version=judged.prompt_version,
+    )
     quoted = f' The posting says: "{verdict.quote}".' if verdict.quote else ""
     next_action = (
         f"Filtered by your hard filter: {verdict.clause}.{quoted} "
@@ -554,7 +571,7 @@ def _record_filtered(
     )
     key, posting_hash, fingerprint = lineage
     opportunity = _save_with_run(
-        opportunity, existing, key, posting_hash, fingerprint, "hard-filter", storage
+        opportunity, existing, key, posting_hash, fingerprint, verdict.prompt_version, storage
     )
     _logger.info(
         "assess source=%s reused=%s title=%r filtered=%r", record.record_id, reused, title, verdict
@@ -571,7 +588,7 @@ def _record_filtered(
         next_action=next_action,
         brief_json_path=None,
         brief_md_path=None,
-        models={},
+        models={"synthesize_balanced": verdict.judged_by, "prompts": verdict.prompt_version},
         filtered=verdict,
     )
 
@@ -602,7 +619,9 @@ def assess_job(
     # costlier calls (#500). A posting that fails one is recorded, not
     # dropped, so a listing can say why. `force` skips the check, for the
     # user who wants a full assessment anyway.
-    criteria = load_criteria(config)
+    # Read only when the check runs, so a forced assessment never depends on
+    # the criteria file being readable.
+    criteria = None if force else _readable_criteria(config)
     filter_note = ""
     if force:
         filter_note = "Hard filters were not checked: a full assessment was asked for."

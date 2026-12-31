@@ -723,3 +723,41 @@ def test_posting_key_keeps_the_job_and_drops_the_noise() -> None:
         posting_key("Source: https://boards.example.com/jobs?gh_jid=42&utm_source=y\n")
         == "https://boards.example.com/jobs?gh_jid=42"
     )
+
+
+def test_a_filtered_verdict_records_which_model_and_prompt_judged_it(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.job_scoring import JUDGE_PROMPT_VERSION, save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        saved = storage.get_opportunity(report.opportunity_id)
+    assert saved is not None and saved.filtered is not None
+    assert saved.filtered.judged_by == "recorded/judge"
+    assert saved.filtered.prompt_version == JUDGE_PROMPT_VERSION
+    assert report.models == {
+        "synthesize_balanced": "recorded/judge",
+        "prompts": JUDGE_PROMPT_VERSION,
+    }
+
+
+def test_force_does_not_need_a_readable_criteria_file(workspace: Config) -> None:
+    from wingman.application.job_scoring import criteria_path
+
+    path = criteria_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff\xfe not utf-8")
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        with pytest.raises(IngestError, match="criteria file could not be read"):
+            assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        forced = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess, force=True)
+    assert forced.requirements == 4
