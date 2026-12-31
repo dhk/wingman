@@ -190,3 +190,245 @@ def test_a_rule_visudo_rejects_is_not_installed(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "visudo rejected" in result.stderr
     assert not (tmp_path / "root/etc/sudoers.d/wingman-deploy").exists()
+
+
+# --- #701: one nightly job, the operator's checkout, failure notice -------
+
+
+def _nightly(
+    tmp_path: Path, health: str, conf: str = "", operator_rc: int = 0, shared_rc: int = 0
+) -> subprocess.CompletedProcess[str]:
+    stubs = tmp_path / "bin"
+    stubs.mkdir(exist_ok=True)
+    _exe(stubs / "sudo", 'shift 3; exec "$@"')
+    _exe(
+        stubs / "git",
+        f'case "$3" in rev-parse) echo main;; '
+        f"ls-remote) printf '%s\\trefs/heads/main\\n' {HEAD};; esac",
+    )
+    _exe(stubs / "curl", f"printf '%s' '{health}'")
+    lib = tmp_path / "lib"
+    lib.mkdir(exist_ok=True)
+    shutil.copy(SCRIPTS / "wingman-nightly-redeploy.sh", lib)
+    _exe(lib / "wingman-redeploy-shared.sh", f"echo REDEPLOYED; exit {shared_rc}")
+    _exe(lib / "wingman-nightly-operator.sh", f'echo "OPERATOR $1"; exit {operator_rc}')
+    (tmp_path / "nightly.env").write_text(conf)
+    checkout = tmp_path / "checkout"
+    (checkout / "scripts").mkdir(parents=True, exist_ok=True)
+    env = {
+        **os.environ,
+        "PATH": f"{stubs}:{os.environ['PATH']}",
+        "WINGMAN_SHARED_CHECKOUT": str(checkout),
+        "WINGMAN_NIGHTLY_CONF": str(tmp_path / "nightly.env"),
+    }
+    return subprocess.run(
+        ["bash", str(lib / "wingman-nightly-redeploy.sh")],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+CURRENT = _health("0.6.1.dev158+g765cee816")
+STALE = _health("0.6.1.dev139+g7a76cc6e0")
+
+
+def test_the_operator_is_updated_even_when_the_shared_process_is_current(tmp_path: Path) -> None:
+    result = _nightly(tmp_path, CURRENT, conf="WINGMAN_NIGHTLY_OPERATOR=dhk\n")
+    assert result.returncode == 0, result.stderr
+    assert "OPERATOR dhk" in result.stdout
+    assert "REDEPLOYED" not in result.stdout
+
+
+def test_no_operator_configured_is_said_not_failed(tmp_path: Path) -> None:
+    result = _nightly(tmp_path, CURRENT)
+    assert result.returncode == 0
+    assert "not updating an operator checkout" in result.stdout
+
+
+def test_an_operator_failure_still_redeploys_and_fails_the_run(tmp_path: Path) -> None:
+    result = _nightly(tmp_path, STALE, conf="WINGMAN_NIGHTLY_OPERATOR=dhk\n", operator_rc=1)
+    # The shared process serves every tenant: the operator's own install
+    # failing is no reason to leave it stale. The run still fails, so the
+    # failure notice fires.
+    assert "REDEPLOYED" in result.stdout
+    assert result.returncode == 1
+
+
+def test_a_shared_failure_is_the_exit_status(tmp_path: Path) -> None:
+    result = _nightly(tmp_path, STALE, conf="WINGMAN_NIGHTLY_OPERATOR=dhk\n", shared_rc=3)
+    assert "OPERATOR dhk" in result.stdout
+    assert result.returncode == 3
+
+
+def test_installed_copies_that_differ_from_the_checkout_are_named(tmp_path: Path) -> None:
+    result = _nightly(tmp_path, CURRENT)
+    assert result.returncode == 0
+    assert "installed copies differ" in result.stderr
+    assert "wingman-nightly-redeploy.sh" in result.stderr
+    checkout_scripts = tmp_path / "checkout/scripts"
+    for name in (
+        "wingman-nightly-redeploy.sh",
+        "wingman-redeploy-shared.sh",
+        "wingman-nightly-operator.sh",
+    ):
+        shutil.copy(tmp_path / "lib" / name, checkout_scripts / name)
+    again = _nightly(tmp_path, CURRENT)
+    assert "installed copies differ" not in again.stderr
+
+
+def test_operator_update_runs_as_the_operator_from_their_repo(tmp_path: Path) -> None:
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    log = tmp_path / "calls.log"
+    home = tmp_path / "home"
+    (home / ".config/wingman").mkdir(parents=True)
+    (home / ".config/wingman/wingman.env").write_text("WINGMAN_REPO=/srv/dhk-wingman\n")
+    _exe(stubs / "getent", f"echo 'dhk:x:1000:1000::{home}:/bin/bash'")
+    _exe(
+        stubs / "sudo",
+        f'echo "$*" >> {log}; shift 4; case "$*" in *rev-parse\\ --abbrev*) echo main;; esac',
+    )
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "wingman-nightly-operator.sh"), "dhk"],
+        env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text()
+    assert all(line.startswith("-u dhk -H env PATH=") for line in calls.splitlines())
+    assert "git -C /srv/dhk-wingman pull --ff-only" in calls
+    assert "/srv/dhk-wingman/scripts/wingman-tool-install.sh /srv/dhk-wingman" in calls
+
+
+@pytest.mark.parametrize("user", ["", "root; rm -rf /", "Bad"])
+def test_operator_update_refuses_a_name_that_is_not_plain(tmp_path: Path, user: str) -> None:
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "wingman-nightly-operator.sh"), user],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "not a plain account name" in result.stderr
+
+
+def _notify(tmp_path: Path, conf: str, secrets: str, status: str = "200") -> tuple[int, str, Path]:
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    home = tmp_path / "svc"
+    (home / ".config/wingman").mkdir(parents=True)
+    (home / ".config/wingman/secrets.env").write_text(secrets)
+    (tmp_path / "nightly.env").write_text(conf)
+    out = tmp_path / "sent"
+    out.mkdir()
+    _exe(stubs / "getent", f"echo 'wingman-shared:x:999:999::{home}:/bin/false'")
+    _exe(stubs / "journalctl", "echo 'ERROR: origin has no main branch. Nothing was restarted.'")
+    # Keep what curl was handed: its argv, and the header and body files'
+    # contents (they are deleted when the script exits).
+    _exe(
+        stubs / "curl",
+        f'echo "$*" > {out}/argv; '
+        'while [ $# -gt 0 ]; do case "$1" in '
+        f'-H) case "$2" in @*) cp "${{2#@}}" {out}/headers;; esac; shift;; '
+        f'--data-binary) cp "${{2#@}}" {out}/body.json; shift;; esac; shift; done; '
+        f"printf '{status}'",
+    )
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "wingman-nightly-notify.sh")],
+        env={
+            **os.environ,
+            "PATH": f"{stubs}:{os.environ['PATH']}",
+            "WINGMAN_NIGHTLY_CONF": str(tmp_path / "nightly.env"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode, result.stdout + result.stderr, out
+
+
+def test_a_failed_run_creates_a_todoist_task_with_the_shared_token(tmp_path: Path) -> None:
+    import json
+
+    rc, output, out = _notify(
+        tmp_path,
+        conf="",
+        secrets='WINGMAN_OPERATOR_TODOIST_TOKEN="tok123"\nWINGMAN_OPERATOR_TODOIST_PROJECT_ID=p9\n',
+    )
+    assert rc == 0, output
+    assert "Todoist task created" in output
+    assert (out / "headers").read_text() == "Authorization: Bearer tok123\n"
+    # The token never appears on curl's command line, where ps can see it.
+    assert "tok123" not in (out / "argv").read_text()
+    body = json.loads((out / "body.json").read_text())
+    assert body["content"].startswith("Wingman: nightly deploy failed on ")
+    assert "origin has no main branch" in body["description"]
+    assert body["project_id"] == "p9"
+    assert body["due_string"] == "today"
+
+
+def test_the_nightly_settings_win_over_the_shared_ones(tmp_path: Path) -> None:
+    import json
+
+    rc, output, out = _notify(
+        tmp_path,
+        conf="WINGMAN_NIGHTLY_TODOIST_TOKEN=own\nWINGMAN_NIGHTLY_TODOIST_PROJECT_ID=agentco\n",
+        secrets="WINGMAN_OPERATOR_TODOIST_TOKEN=shared\nWINGMAN_OPERATOR_TODOIST_PROJECT_ID=p9\n",
+    )
+    assert rc == 0, output
+    assert (out / "headers").read_text() == "Authorization: Bearer own\n"
+    assert json.loads((out / "body.json").read_text())["project_id"] == "agentco"
+
+
+def test_no_token_is_a_journal_line_not_a_second_failure(tmp_path: Path) -> None:
+    rc, output, out = _notify(tmp_path, conf="", secrets="")
+    assert rc == 0
+    assert "no Todoist token configured" in output
+    assert not (out / "argv").exists()
+
+
+def test_a_refused_notice_is_a_warning_not_a_failure(tmp_path: Path) -> None:
+    rc, output, _ = _notify(
+        tmp_path, conf="", secrets="WINGMAN_OPERATOR_TODOIST_TOKEN=t\n", status="401"
+    )
+    assert rc == 0
+    assert "Todoist notice failed (HTTP 401)" in output
+
+
+def test_installer_wires_the_failure_notice_and_writes_settings_once(tmp_path: Path) -> None:
+    result = _install(tmp_path, SUDO_USER="dhk")
+    assert result.returncode == 0, result.stderr
+    units = tmp_path / "root/etc/systemd/system"
+    service = (units / "wingman-nightly-redeploy.service").read_text()
+    assert "OnFailure=wingman-nightly-redeploy-failed.service" in service
+    failed = (units / "wingman-nightly-redeploy-failed.service").read_text()
+    assert "ExecStart=/usr/local/lib/wingman/wingman-nightly-notify.sh" in failed
+    lib = tmp_path / "root/usr/local/lib/wingman"
+    for name in ("nightly-operator", "nightly-notify"):
+        assert os.access(lib / f"wingman-{name}.sh", os.X_OK)
+    conf = tmp_path / "root/etc/wingman/nightly.env"
+    assert "WINGMAN_NIGHTLY_OPERATOR=dhk\n" in conf.read_text()
+    conf.write_text("WINGMAN_NIGHTLY_OPERATOR=someone-else\n")
+    again = _install(tmp_path, SUDO_USER="dhk")
+    assert again.returncode == 0, again.stderr
+    assert conf.read_text() == "WINGMAN_NIGHTLY_OPERATOR=someone-else\n"
+
+
+def test_installer_leaves_an_existing_etc_wingman_mode_alone(tmp_path: Path) -> None:
+    etc = tmp_path / "root/etc/wingman"
+    etc.mkdir(parents=True)
+    etc.chmod(0o750)
+    result = _install(tmp_path, SUDO_USER="dhk")
+    assert result.returncode == 0, result.stderr
+    assert oct(etc.stat().st_mode & 0o777) == "0o750"
+    assert oct((etc / "nightly.env").stat().st_mode & 0o777) == "0o600"
+
+
+def test_installer_creates_etc_wingman_restricted(tmp_path: Path) -> None:
+    result = _install(tmp_path, SUDO_USER="dhk")
+    assert result.returncode == 0, result.stderr
+    assert oct((tmp_path / "root/etc/wingman").stat().st_mode & 0o777) == "0o750"
