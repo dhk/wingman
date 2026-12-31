@@ -260,7 +260,9 @@ def _interview_completeness(storage: Storage) -> list[InterviewCompleteness]:
 
 
 def _opportunity_completeness(storage: Storage) -> OpportunityCompleteness:
-    return OpportunityCompleteness(assessed=len(storage.list_opportunities()))
+    # A role a hard filter stopped (#500) was never assessed.
+    assessed = [o for o in storage.list_opportunities() if o.filtered is None]
+    return OpportunityCompleteness(assessed=len(assessed))
 
 
 def _values_completeness(storage: Storage) -> ValuesCompleteness:

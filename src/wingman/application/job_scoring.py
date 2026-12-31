@@ -262,6 +262,10 @@ class ScoredOpening(BaseModel):
     title: str = ""
     score: int = Field(default=0, ge=0, le=100)
     hard_filter_failed: str = ""
+    # The clause alone and the posting's own words that broke it, kept apart
+    # so assess can record each (#500); hard_filter_failed joins the two.
+    hard_filter_clause: str = ""
+    hard_filter_quote: str = ""
     reasons: list[str] = Field(default_factory=list)
     quotes: list[str] = Field(default_factory=list)
 
@@ -397,6 +401,7 @@ def judge_posting(
         reasons.append(f"({dropped} unverifiable quote(s) dropped)")
     hard_filter = judgment.hard_filter_failed.strip()
     quote = judgment.hard_filter_quote.strip()
+    clause = ""
     score = judgment.score
     if hard_filter:
         overturned = _unsupported_hard_filter(
@@ -412,6 +417,7 @@ def judge_posting(
             else:
                 reasons.append("(no score without the filter was returned; shown as 0)")
         else:
+            clause = hard_filter
             hard_filter = f'{hard_filter} (posting: "{fold_whitespace(quote)}")'
     return ScoredOpening(
         url=url,
@@ -419,6 +425,8 @@ def judge_posting(
         title=judgment.title.strip(),
         score=max(0, min(100, score)),
         hard_filter_failed=hard_filter,
+        hard_filter_clause=clause,
+        hard_filter_quote=fold_whitespace(quote) if clause else "",
         reasons=reasons,
         quotes=quotes,
     )
@@ -641,8 +649,15 @@ def _posting_text(url: str, fetcher: Callable[[str], bytes] | None) -> str:
 
 
 def _positive_anchors(storage: Storage) -> list[str]:
-    """Titles of roles the user actually assessed: their acts, not guesses."""
-    return [opportunity.title for opportunity in storage.list_opportunities()]
+    """Titles of roles the user actually assessed: their acts, not guesses.
+
+    A role a hard filter stopped (#500) is a no, not an anchor.
+    """
+    return [
+        opportunity.title
+        for opportunity in storage.list_opportunities()
+        if opportunity.filtered is None
+    ]
 
 
 def score_company_openings(
