@@ -168,6 +168,11 @@ class AssessmentRun(BaseModel):
     filtered: HardFilterVerdict | None = None
     posting_hash: str = ""
     profile_fingerprint: str = ""
+    # The other two inputs that decide a run (#499 review): the saved job
+    # criteria the hard-filter check read ('' when none were read), and
+    # whether a full assessment was forced past that check.
+    criteria_hash: str = ""
+    forced: bool = False
     prompts: str = ""
     # Reconstructed from an opportunity saved before #499, when the inputs
     # were not recorded: such a run cannot say whether inputs changed.

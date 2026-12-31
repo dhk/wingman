@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import re
 import shutil
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -482,18 +483,27 @@ def _find_existing(
     return max(matches, key=lambda o: o.assessed_at or o.created_at) if matches else None
 
 
+@dataclass
+class _Lineage:
+    """Everything a run records about its inputs (#499)."""
+
+    key: str
+    posting_hash: str
+    fingerprint: str
+    criteria_hash: str = ""
+    forced: bool = False
+
+
 def _save_with_run(
     opportunity: Opportunity,
     existing: Opportunity | None,
-    key: str,
-    posting_hash: str,
-    fingerprint: str,
+    lineage: _Lineage,
     prompts: str,
     storage: Storage,
 ) -> Opportunity:
     """Save the opportunity as current and append the run to its history (#499)."""
     now = datetime.now(UTC)
-    update: dict[str, object] = {"posting_key": key, "assessed_at": now}
+    update: dict[str, object] = {"posting_key": lineage.key, "assessed_at": now}
     if existing is not None:
         update |= {"opportunity_id": existing.opportunity_id, "created_at": existing.created_at}
     opportunity = opportunity.model_copy(update=update)
@@ -519,8 +529,10 @@ def _save_with_run(
             requirements=opportunity.requirements,
             assessments=opportunity.assessments,
             filtered=opportunity.filtered,
-            posting_hash=posting_hash,
-            profile_fingerprint=fingerprint,
+            posting_hash=lineage.posting_hash,
+            profile_fingerprint=lineage.fingerprint,
+            criteria_hash=lineage.criteria_hash,
+            forced=lineage.forced,
             prompts=prompts,
             created_at=now,
         )
@@ -546,7 +558,7 @@ def _record_filtered(
     title: str,
     judged: ScoredOpening,
     existing: Opportunity | None,
-    lineage: tuple[str, str, str],
+    lineage: _Lineage,
     storage: Storage,
 ) -> AssessReport:
     """Save a filtered verdict in place of an assessment (#500)."""
@@ -569,10 +581,7 @@ def _record_filtered(
         assessments=[],
         filtered=verdict,
     )
-    key, posting_hash, fingerprint = lineage
-    opportunity = _save_with_run(
-        opportunity, existing, key, posting_hash, fingerprint, verdict.prompt_version, storage
-    )
+    opportunity = _save_with_run(opportunity, existing, lineage, verdict.prompt_version, storage)
     _logger.info(
         "assess source=%s reused=%s title=%r filtered=%r", record.record_id, reused, title, verdict
     )
@@ -613,7 +622,7 @@ def assess_job(
     title = _job_title(text, job_path)
     key = posting_key(text)
     existing = _find_existing(record, key, config, storage)
-    lineage = (key, _posting_hash(text), profile_fingerprint(items))
+    lineage = _Lineage(key, _posting_hash(text), profile_fingerprint(items), forced=force)
 
     # The same hard filters the overnight judge applies, before the two
     # costlier calls (#500). A posting that fails one is recorded, not
@@ -622,6 +631,8 @@ def assess_job(
     # Read only when the check runs, so a forced assessment never depends on
     # the criteria file being readable.
     criteria = None if force else _readable_criteria(config)
+    if criteria:
+        lineage.criteria_hash = hashlib.sha256(criteria.encode("utf-8")).hexdigest()
     filter_note = ""
     if force:
         filter_note = "Hard filters were not checked: a full assessment was asked for."
@@ -667,7 +678,7 @@ def assess_job(
         posting=posting,
     )
     prompts = f"{REQUIREMENTS_PROMPT_VERSION}+{ASSESSMENT_PROMPT_VERSION}"
-    opportunity = _save_with_run(opportunity, existing, *lineage, prompts, storage)
+    opportunity = _save_with_run(opportunity, existing, lineage, prompts, storage)
 
     models = {
         "extract_fast": extract_model,

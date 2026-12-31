@@ -761,3 +761,99 @@ def test_force_does_not_need_a_readable_criteria_file(workspace: Config) -> None
             assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
         forced = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess, force=True)
     assert forced.requirements == 4
+
+
+def _run(requirements: list[tuple[str, str]], **extra: object) -> object:
+    from wingman.domain.opportunity import (
+        AssessmentRun,
+        FitVerdict,
+        Requirement,
+        RequirementAssessment,
+        RequirementKind,
+    )
+    from wingman.domain.profile import EvidenceSpan
+
+    reqs, assessments = [], []
+    for name, verdict in requirements:
+        req = Requirement(
+            name=name,
+            kind=next(iter(RequirementKind)),
+            evidence=[EvidenceSpan(source_record_id="s", quote=name)],
+        )
+        reqs.append(req)
+        assessments.append(
+            RequirementAssessment(
+                requirement_id=req.requirement_id,
+                verdict=FitVerdict(verdict),
+                rationale="r",
+                confidence=0.5,
+            )
+        )
+    fields: dict[str, object] = {
+        "opportunity_id": "o",
+        "source_record_id": "s",
+        "requirements": reqs,
+        "assessments": assessments,
+        "posting_hash": "p",
+        "profile_fingerprint": "f",
+        "criteria_hash": "c",
+    }
+    fields.update(extra)
+    return AssessmentRun.model_validate(fields)
+
+
+def test_same_named_requirements_are_each_compared() -> None:
+    from wingman.application.assessment_diff import diff_runs
+
+    before = _run([("Python", "met"), ("Python", "met")])
+    after = _run([("Python", "met"), ("Python", "gap")])
+    diff = diff_runs(before, after)  # type: ignore[arg-type]
+    assert [(t.requirement, t.before.value, t.after.value) for t in diff.changed] == [
+        ("Python #2", "met", "gap")
+    ]
+    assert diff.unchanged == 1
+
+
+def test_a_changed_filter_reason_is_a_change() -> None:
+    from wingman.application.assessment_diff import diff_runs, render_assessment_diff
+    from wingman.domain.opportunity import HardFilterVerdict
+
+    before = _run([], filtered=HardFilterVerdict(clause="Remote only"))
+    after = _run([], filtered=HardFilterVerdict(clause="Base salary at least $225k"))
+    diff = diff_runs(before, after)  # type: ignore[arg-type]
+    diff.title = "Role"
+    assert diff.verdicts_moved
+    assert "filtered by a different clause: Remote only → Base salary" in (
+        render_assessment_diff(diff)
+    )
+
+
+def test_changed_criteria_or_a_forced_run_is_not_an_assessor_fault() -> None:
+    from wingman.application.assessment_diff import diff_runs, render_assessment_diff
+
+    before = _run([("Kafka", "met")])
+    for after in (
+        _run([("Kafka", "gap")], criteria_hash="c2"),
+        _run([("Kafka", "gap")], forced=True),
+    ):
+        diff = diff_runs(before, after)  # type: ignore[arg-type]
+        diff.title = "Role"
+        assert not diff.inputs_unchanged
+        assert not render_assessment_diff(diff).startswith("Changed on unchanged inputs")
+
+
+def test_a_run_records_the_criteria_it_read_and_whether_it_was_forced(
+    workspace: Config,
+) -> None:
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment())
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        assess_job(FIXTURE / "job.md", workspace, storage, extract, assess, force=True)
+        runs = storage.list_assessment_runs(report.opportunity_id)
+    assert runs[0].criteria_hash and not runs[0].forced
+    assert runs[1].criteria_hash == "" and runs[1].forced
