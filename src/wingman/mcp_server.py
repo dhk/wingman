@@ -51,7 +51,7 @@ from wingman.application.answers import (
     save_answer,
 )
 from wingman.application.assess import assess_job as assess_job_use_case
-from wingman.application.assess import fetch_job_posting
+from wingman.application.assess import fetch_job_posting, render_assess_result
 from wingman.application.backup import create_backup
 from wingman.application.company_deep_dive import (
     render_findings,
@@ -3586,12 +3586,17 @@ def profile_manage(
 
 
 @server.tool()
-def assess_job(job_description: str) -> str:
+def assess_job(job_description: str, force: bool = False) -> str:
     """Assess a job description against the career profile; returns the cited fit brief.
 
     Requirements are extracted with verbatim quotes and each is judged
     met/partial/gap/unknown citing only real profile items — unsupported
     verdicts are downgraded by deterministic validation.
+
+    The user's saved hard filters are checked first (#500). A posting that
+    fails one is recorded as filtered, with the clause and the posting's
+    words, and nothing is scored. Pass force=true only when the user, having
+    seen that, asks for a full assessment anyway.
     """
     config = _ready_config()
     if config is None:
@@ -3609,10 +3614,11 @@ def assess_job(job_description: str) -> str:
                 storage,
                 get_provider(CapabilityClass.EXTRACT_FAST, config),
                 get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config),
+                force=force,
             )
     except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
         return f"Assessment failed: {exc}"
-    return Path(report.brief_md_path).read_text(encoding="utf-8")
+    return render_assess_result(report)
 
 
 @server.tool()
@@ -4982,7 +4988,7 @@ def overnight(drive: bool = True) -> str:
 
 
 @server.tool()
-def assess_job_url(url: str) -> str:
+def assess_job_url(url: str, force: bool = False) -> str:
     """Fetch a job posting from its https:// URL and assess it against the profile.
 
     One explicit GET (RFC-009/024): the page's visible text is archived to the
@@ -4995,6 +5001,9 @@ def assess_job_url(url: str) -> str:
     own browser), and offer to remind them to do it, daily or on a cadence
     they pick, until they have. When they send the PDF, assess it with
     assess_job_file.
+
+    Hard filters are checked first, and force=true skips them, as in
+    assess_job (#500).
     """
     config = _ready_config()
     if config is None:
@@ -5008,14 +5017,15 @@ def assess_job_url(url: str) -> str:
                 storage,
                 get_provider(CapabilityClass.EXTRACT_FAST, config),
                 get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config),
+                force=force,
             )
     except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
         return f"assess failed: {exc}"
-    return Path(report.brief_md_path).read_text(encoding="utf-8")
+    return render_assess_result(report)
 
 
 @server.tool()
-def assess_job_file(content_base64: str, filename: str) -> str:
+def assess_job_file(content_base64: str, filename: str, force: bool = False) -> str:
     """Assess a job posting supplied as a file (.pdf/.md/.txt), max 10 MiB (#517).
 
     For a posting whose site blocks assess_job_url: the user saves the page
@@ -5023,7 +5033,8 @@ def assess_job_file(content_base64: str, filename: str) -> str:
     actual attachment as standard base64; never invent bytes or pass a path.
     The file is archived to the inbox as the provenance record, then
     assessed exactly like assess_job; its text goes to the configured
-    extraction and assessment providers, as there.
+    extraction and assessment providers, as there. Hard filters and
+    force=true work as in assess_job (#500).
     """
     config = _ready_config()
     if config is None:
@@ -5047,12 +5058,12 @@ def assess_job_file(content_base64: str, filename: str) -> str:
         return f"Nothing was assessed: {exc} The upload was not kept."
     try:
         with Storage(config.db_path) as storage:
-            report = assess_job_use_case(path, config, storage, extract, synthesize)
+            report = assess_job_use_case(path, config, storage, extract, synthesize, force=force)
     except IngestError as exc:
         return f"Nothing was assessed: {exc}"
     except (ProviderError, ProposalParseError) as exc:
         return f"assess failed: {exc}"
-    return Path(report.brief_md_path).read_text(encoding="utf-8")
+    return render_assess_result(report)
 
 
 @server.tool()
@@ -5105,6 +5116,31 @@ def opportunities_list() -> str:
     with Storage(config.db_path) as storage:
         summaries = list_opportunity_summaries(storage, config)
     return render_opportunity_listing(summaries)
+
+
+@server.tool()
+def assessment_diff(opportunity: str) -> str:
+    """Compare a role's last two assessments, requirement by requirement (#499).
+
+    opportunity is the 8-character id opportunities_list prints, or a unique
+    title fragment. Lists each verdict that moved (met → unknown and so on),
+    requirements that appeared or disappeared, and whether the posting text
+    and the profile changed between the runs. When neither changed and
+    verdicts still moved, the reply leads with that: it points at the
+    assessor, not the job, so say it to the user as such rather than as news
+    about the role. Local data only, no model call.
+    """
+    from wingman.application.assessment_diff import assessment_diff as diff_use_case
+    from wingman.application.assessment_diff import render_assessment_diff
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            return render_assessment_diff(diff_use_case(opportunity, storage))
+    except IngestError as exc:
+        return f"assessment_diff failed: {exc}"
 
 
 @server.tool()

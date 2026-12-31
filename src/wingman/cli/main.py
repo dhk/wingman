@@ -1722,8 +1722,17 @@ def assess(
         help="Fetch the posting straight from its https:// URL instead — one explicit "
         "GET (RFC-009), archived to the inbox as the provenance record (RFC-024).",
     ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Assess in full even if the posting fails one of your hard filters (#500).",
+    ),
 ) -> None:
-    """Assess a job description against the profile and write a cited fit brief."""
+    """Assess a job description against the profile and write a cited fit brief.
+
+    Your saved hard filters are checked first: a posting that fails one is
+    recorded as filtered, with the reason, and nothing is scored.
+    """
     configure_logging()
     config = load_config()
     if not config.db_path.exists():
@@ -1744,7 +1753,9 @@ def assess(
         extract_provider = get_provider(CapabilityClass.EXTRACT_FAST, config)
         assess_provider = get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config)
         with Storage(config.db_path) as storage:
-            report = assess_job(job, config, storage, extract_provider, assess_provider)
+            report = assess_job(
+                job, config, storage, extract_provider, assess_provider, force=force
+            )
     except (IngestError, ModelConfigError, ProviderError) as exc:
         typer.echo(f"assess failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -1756,6 +1767,15 @@ def assess(
         )
         raise typer.Exit(code=1) from exc
 
+    if report.filtered is not None:
+        typer.echo(f"Filtered: {report.title} ({report.opportunity_id})")
+        typer.echo(f"  hard filter: {report.filtered.clause}")
+        if report.filtered.quote:
+            typer.echo(f'  posting says: "{report.filtered.quote}"')
+        typer.echo("Nothing was scored. Re-run with --force to assess it in full anyway.")
+        return
+    if report.filter_note:
+        typer.echo(report.filter_note)
     typer.echo(f"Opportunity: {report.title} ({report.opportunity_id})")
     verdicts = "  ".join(f"{name}: {count}" for name, count in sorted(report.verdicts.items()))
     typer.echo(f"Requirements: {report.requirements}  {verdicts}")
@@ -7851,6 +7871,31 @@ def opportunities_history(
         typer.echo(f"opportunities history failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(render_journal(found, events))
+
+
+@opportunities_app.command("diff")
+def opportunities_diff(
+    opportunity: str = typer.Argument(
+        ..., help="Opportunity id (the 8 characters the list prints) or a unique title fragment."
+    ),
+) -> None:
+    """Compare a role's last two assessments, requirement by requirement (#499).
+
+    Says first when the posting and the profile were unchanged but verdicts
+    moved: that points at the assessor, not the job. Local data, no model call.
+    """
+    configure_logging()
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+
+    config = load_config()
+    _require_workspace(config, "compared")
+    try:
+        with Storage(config.db_path) as storage:
+            diff = assessment_diff(opportunity, storage)
+    except IngestError as exc:
+        typer.echo(f"opportunities diff failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(render_assessment_diff(diff))
 
 
 _SUBJECT_KIND_HELP = "initiative or content."

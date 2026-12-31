@@ -386,3 +386,474 @@ def test_a_refetch_records_its_own_fetch_time(workspace: Config) -> None:
     assert got_second.posting.fetched_at == expected
     assert got_first.posting.fetched_at is not None
     assert got_second.posting.fetched_at > got_first.posting.fetched_at
+
+
+# --- #500: the hard filters, checked before scoring ------------------------
+
+_CRITERIA = (
+    "## Hard filters\n- Remote only — no on-site roles, regardless of the work.\n\n"
+    "## Role families\n- Data platform engineering.\n"
+)
+
+
+class _JudgeThenTemplate:
+    """Answers the hard-filter judge with `judgment`, anything else as recorded."""
+
+    def __init__(self, recorded: TemplatedRecordedProvider, judgment: dict[str, object]) -> None:
+        self._recorded = recorded
+        self._judgment = judgment
+        self.judge_calls = 0
+        self.other_calls = 0
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        from wingman.application.job_scoring import JUDGE_SYSTEM_PROMPT
+
+        if request.system == JUDGE_SYSTEM_PROMPT:
+            self.judge_calls += 1
+            return ModelResponse(
+                text=json.dumps(self._judgment), provider="recorded", model="judge", latency_ms=0
+            )
+        self.other_calls += 1
+        return self._recorded.complete(request)
+
+
+def _judgment(hard_filter: str = "", quote: str = "") -> dict[str, object]:
+    return {
+        "title": "Senior Data Engineer",
+        "score": 0 if hard_filter else 80,
+        "wants_score": 80,
+        "hard_filter_failed": hard_filter,
+        "hard_filter_quote": quote,
+        "hard_filter_pay": None,
+        "reasons": ["Role families: data platform work"],
+        "quotes": [],
+    }
+
+
+def _onsite_job(tmp_path: Path) -> Path:
+    job = tmp_path / "onsite.md"
+    job.write_text(
+        (FIXTURE / "job.md").read_text(encoding="utf-8")
+        + "\nThis role is on-site five days a week in our Denver office.\n",
+        encoding="utf-8",
+    )
+    return job
+
+
+def test_a_posting_that_fails_a_hard_filter_is_recorded_not_scored(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.assess import render_assess_result
+    from wingman.application.job_scoring import save_criteria
+    from wingman.application.opportunities import (
+        list_opportunity_summaries,
+        render_opportunity_listing,
+    )
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded,
+        _judgment(
+            "Remote only — no on-site roles",
+            "This role is on-site five days a week in our Denver office.",
+        ),
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        listing = render_opportunity_listing(list_opportunity_summaries(storage, workspace))
+        saved = storage.get_opportunity(report.opportunity_id)
+
+    # One judge call and nothing else: no extraction, no assessment.
+    assert assess.judge_calls == 1 and assess.other_calls == 0
+    assert report.filtered is not None
+    assert report.filtered.clause == "Remote only — no on-site roles"
+    assert "on-site five days a week" in report.filtered.quote
+    assert report.requirements == 0 and report.brief_md_path is None
+    assert saved is not None and saved.filtered is not None and saved.assessments == []
+    assert "FILTERED: Remote only — no on-site roles" in listing
+    assert "1 opportunities (1 filtered by a hard filter)." in listing
+    text = render_assess_result(report)
+    assert text.startswith("Not assessed: ")
+    assert "force=true" in text
+
+
+def test_force_assesses_in_full_and_skips_the_check(workspace: Config, tmp_path: Path) -> None:
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment("Remote only", "on-site five days a week"))
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        first = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        forced = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess, force=True)
+        saved = storage.get_opportunity(forced.opportunity_id)
+
+    assert first.filtered is not None
+    # The same opportunity, now scored, and the forced run made no judge call.
+    assert forced.opportunity_id == first.opportunity_id
+    assert assess.judge_calls == 1
+    assert forced.filtered is None and forced.requirements == 4
+    assert "a full assessment was asked for" in forced.filter_note
+    assert saved is not None and saved.filtered is None
+
+
+def test_a_posting_that_passes_is_assessed_as_before(workspace: Config) -> None:
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment())
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+    assert assess.judge_calls == 1
+    assert report.filtered is None and report.requirements == 4
+    assert report.filter_note == ""
+
+
+def test_a_filter_the_posting_does_not_state_is_overturned_and_scored(
+    workspace: Config,
+) -> None:
+    """The judge's filter must rest on the posting's words (#544): a quote
+    that isn't in the posting overturns it, and the role is assessed."""
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment("Remote only", "on-site in Denver"))
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+    assert report.filtered is None
+    assert report.requirements == 4
+
+
+def test_without_saved_criteria_nothing_is_checked_and_the_report_says_so(
+    workspace: Config,
+) -> None:
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+    assert report.filtered is None
+    assert "no job criteria are saved yet" in report.filter_note
+
+
+def test_a_filtered_role_cannot_be_packed(workspace: Config, tmp_path: Path) -> None:
+    from wingman.application.job_scoring import save_criteria
+    from wingman.application.pack import build_application_pack
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        with pytest.raises(IngestError, match="stopped by your hard filter"):
+            build_application_pack("Senior Data Engineer", workspace, storage)
+
+
+def test_a_filtered_role_is_not_a_positive_anchor_for_scoring(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.job_scoring import _positive_anchors, save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        assert _positive_anchors(storage) == []
+
+
+# --- #499: lineage and assessment_diff -------------------------------------
+
+
+def _worse_assess() -> TemplatedRecordedProvider:
+    """The same requirements, judged worse: what the issue saw on one posting."""
+    text = (FIXTURE / "assessment_response.json").read_text(encoding="utf-8")
+    text = (
+        text.replace('"verdict": "met"', '"verdict": "unknown"')
+        .replace('"evidence_item_ids": ["item-kafka"]', '"evidence_item_ids": []')
+        .replace('"evidence_item_ids": ["item-migration"]', '"evidence_item_ids": []')
+    )
+    return TemplatedRecordedProvider(text)
+
+
+def _fetched(tmp_path: Path, name: str, url: str, extra: str = "") -> Path:
+    path = tmp_path / name
+    body = (FIXTURE / "job.md").read_text(encoding="utf-8")
+    path.write_text(f"Source: {url}\n\n{body}{extra}\n", encoding="utf-8")
+    return path
+
+
+def test_reassessing_supersedes_and_keeps_every_run(workspace: Config) -> None:
+    from wingman.application.opportunities import (
+        list_opportunity_summaries,
+        render_opportunity_listing,
+    )
+
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        first = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        second = assess_job(FIXTURE / "job.md", workspace, storage, extract, _worse_assess())
+        runs = storage.list_assessment_runs(first.opportunity_id)
+        listing = render_opportunity_listing(list_opportunity_summaries(storage, workspace))
+        current = storage.get_opportunity(first.opportunity_id)
+
+    assert second.opportunity_id == first.opportunity_id
+    assert [run.superseded_by for run in runs] == [runs[1].run_id, None]
+    assert runs[0].assessments != runs[1].assessments
+    assert current is not None and current.assessed_at is not None
+    assert current.assessments == runs[1].assessments
+    assert "assessed 2 times" in listing
+    assert "1 opportunities." in listing
+
+
+def test_a_refetch_with_changed_text_is_the_same_opportunity(
+    workspace: Config, tmp_path: Path
+) -> None:
+    url = "https://job-boards.greenhouse.io/acme/jobs/5116927008"
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        first = assess_job(_fetched(tmp_path, "a.md", url), workspace, storage, extract, assess)
+        again = assess_job(
+            _fetched(tmp_path, "b.md", url + "/?utm_source=x#apply", extra="\nApply by Friday."),
+            workspace,
+            storage,
+            extract,
+            assess,
+        )
+        assert storage.count_opportunities() == 1
+        saved = storage.get_opportunity(first.opportunity_id)
+    assert again.opportunity_id == first.opportunity_id
+    # A new source record (the text changed), the same posting.
+    assert again.source_record_id != first.source_record_id
+    assert saved is not None and saved.posting_key == url
+
+
+def test_the_diff_reports_a_regression_on_unchanged_inputs(workspace: Config) -> None:
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        assess_job(FIXTURE / "job.md", workspace, storage, extract, _worse_assess())
+        diff = assessment_diff(report.opportunity_id[:8], storage)
+
+    assert diff.inputs_unchanged
+    assert {(t.before.value, t.after.value) for t in diff.changed} == {("met", "unknown")}
+    assert all(t.regressed for t in diff.changed)
+    text = render_assessment_diff(diff)
+    assert text.startswith("Changed on unchanged inputs: ")
+    assert "2 requirement(s) regressed." in text
+    assert "met → unknown (down)" in text
+
+
+def test_a_changed_profile_is_not_called_an_assessor_fault(workspace: Config) -> None:
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+    from wingman.domain.profile import ItemStatus
+
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        kafka = next(i for i in storage.list_profile_items() if i.item_id == "item-kafka")
+        storage.update_profile_item(kafka.model_copy(update={"status": ItemStatus.SUPERSEDED}))
+        assess_job(FIXTURE / "job.md", workspace, storage, extract, _worse_assess())
+        diff = assessment_diff(report.opportunity_id, storage)
+    assert diff.profile_changed is True
+    assert not diff.inputs_unchanged
+    assert not render_assessment_diff(diff).startswith("Changed on unchanged inputs")
+
+
+def test_one_run_has_nothing_to_compare(workspace: Config) -> None:
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        text = render_assessment_diff(assessment_diff(report.opportunity_id, storage))
+    assert "assessed once" in text and "nothing to compare" in text
+
+
+def test_a_row_from_before_lineage_is_backfilled_and_cannot_vouch_for_inputs(
+    workspace: Config,
+) -> None:
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        # Simulate a database from before #499: the row, but no runs.
+        storage._conn.execute("DELETE FROM assessment_runs")
+        storage._conn.commit()
+        assess_job(FIXTURE / "job.md", workspace, storage, extract, _worse_assess())
+        runs = storage.list_assessment_runs(report.opportunity_id)
+        diff = assessment_diff(report.opportunity_id, storage)
+    assert [run.backfilled for run in runs] == [True, False]
+    assert diff.posting_changed is None
+    text = render_assessment_diff(diff)
+    assert "Inputs: unknown" in text
+    assert "met → unknown" in text
+
+
+def test_posting_key_keeps_the_job_and_drops_the_noise() -> None:
+    from wingman.application.assess import posting_key
+
+    assert posting_key("pasted text, no source") == ""
+    assert (
+        posting_key("Source: https://Jobs.Lever.co/acme/123/?utm_medium=x&lever-source=li#top\n")
+        == "https://jobs.lever.co/acme/123"
+    )
+    assert (
+        posting_key("Source: https://boards.example.com/jobs?gh_jid=42&utm_source=y\n")
+        == "https://boards.example.com/jobs?gh_jid=42"
+    )
+
+
+def test_a_filtered_verdict_records_which_model_and_prompt_judged_it(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.job_scoring import JUDGE_PROMPT_VERSION, save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        saved = storage.get_opportunity(report.opportunity_id)
+    assert saved is not None and saved.filtered is not None
+    assert saved.filtered.judged_by == "recorded/judge"
+    assert saved.filtered.prompt_version == JUDGE_PROMPT_VERSION
+    assert report.models == {
+        "synthesize_balanced": "recorded/judge",
+        "prompts": JUDGE_PROMPT_VERSION,
+    }
+
+
+def test_force_does_not_need_a_readable_criteria_file(workspace: Config) -> None:
+    from wingman.application.job_scoring import criteria_path
+
+    path = criteria_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff\xfe not utf-8")
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        with pytest.raises(IngestError, match="criteria file could not be read"):
+            assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        forced = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess, force=True)
+    assert forced.requirements == 4
+
+
+def _run(requirements: list[tuple[str, str]], **extra: object) -> object:
+    from wingman.domain.opportunity import (
+        AssessmentRun,
+        FitVerdict,
+        Requirement,
+        RequirementAssessment,
+        RequirementKind,
+    )
+    from wingman.domain.profile import EvidenceSpan
+
+    reqs, assessments = [], []
+    for name, verdict in requirements:
+        req = Requirement(
+            name=name,
+            kind=next(iter(RequirementKind)),
+            evidence=[EvidenceSpan(source_record_id="s", quote=name)],
+        )
+        reqs.append(req)
+        assessments.append(
+            RequirementAssessment(
+                requirement_id=req.requirement_id,
+                verdict=FitVerdict(verdict),
+                rationale="r",
+                confidence=0.5,
+            )
+        )
+    fields: dict[str, object] = {
+        "opportunity_id": "o",
+        "source_record_id": "s",
+        "requirements": reqs,
+        "assessments": assessments,
+        "posting_hash": "p",
+        "profile_fingerprint": "f",
+        "criteria_hash": "c",
+    }
+    fields.update(extra)
+    return AssessmentRun.model_validate(fields)
+
+
+def test_same_named_requirements_are_each_compared() -> None:
+    from wingman.application.assessment_diff import diff_runs
+
+    before = _run([("Python", "met"), ("Python", "met")])
+    after = _run([("Python", "met"), ("Python", "gap")])
+    diff = diff_runs(before, after)  # type: ignore[arg-type]
+    assert [(t.requirement, t.before.value, t.after.value) for t in diff.changed] == [
+        ("Python #2", "met", "gap")
+    ]
+    assert diff.unchanged == 1
+
+
+def test_a_changed_filter_reason_is_a_change() -> None:
+    from wingman.application.assessment_diff import diff_runs, render_assessment_diff
+    from wingman.domain.opportunity import HardFilterVerdict
+
+    before = _run([], filtered=HardFilterVerdict(clause="Remote only"))
+    after = _run([], filtered=HardFilterVerdict(clause="Base salary at least $225k"))
+    diff = diff_runs(before, after)  # type: ignore[arg-type]
+    diff.title = "Role"
+    assert diff.verdicts_moved
+    assert "filtered by a different clause: Remote only → Base salary" in (
+        render_assessment_diff(diff)
+    )
+
+
+def test_changed_criteria_or_a_forced_run_is_not_an_assessor_fault() -> None:
+    from wingman.application.assessment_diff import diff_runs, render_assessment_diff
+
+    before = _run([("Kafka", "met")])
+    for after in (
+        _run([("Kafka", "gap")], criteria_hash="c2"),
+        _run([("Kafka", "gap")], forced=True),
+    ):
+        diff = diff_runs(before, after)  # type: ignore[arg-type]
+        diff.title = "Role"
+        assert not diff.inputs_unchanged
+        assert not render_assessment_diff(diff).startswith("Changed on unchanged inputs")
+
+
+def test_a_run_records_the_criteria_it_read_and_whether_it_was_forced(
+    workspace: Config,
+) -> None:
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment())
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        assess_job(FIXTURE / "job.md", workspace, storage, extract, assess, force=True)
+        runs = storage.list_assessment_runs(report.opportunity_id)
+    assert runs[0].criteria_hash and not runs[0].forced
+    assert runs[1].criteria_hash == "" and runs[1].forced
