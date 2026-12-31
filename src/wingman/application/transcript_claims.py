@@ -33,6 +33,7 @@ from uuid import uuid4
 from wingman.agents.profile_curator import SYSTEM_PROMPT, build_prompt, parse_proposal
 from wingman.application.evidence import locate_quote
 from wingman.application.ingest import IngestError, RejectedItem, _validate_evidence
+from wingman.application.profile_manage import _rerender
 from wingman.application.profile_store import persist_items
 from wingman.application.resume_formats import extract_resume_text
 from wingman.application.transcript import parse_transcript, quotable_turns
@@ -187,17 +188,39 @@ def _one(ref: str, storage: Storage) -> ClaimProposal:
     return matches[0]
 
 
-def confirm_claim(ref: str, storage: Storage, name: str = "", detail: str = "") -> ProfileItem:
-    """Store one confirmed claim. name/detail reword the claim; the quote never changes."""
+def confirm_claim(
+    ref: str, config: Config, storage: Storage, name: str = "", detail: str = ""
+) -> str:
+    """Store one confirmed claim and say what became of it.
+
+    name/detail reword the claim; the quote never changes. The career
+    artifacts are re-rendered afterwards, as every other profile write does.
+    A claim that clashes with an existing one of the same name is stored as
+    a conflict, and the message says so rather than calling it added.
+    """
     claim = _one(ref, storage)
     item = claim.item
     if name.strip():
         item = item.model_copy(update={"name": name.strip()})
     if detail.strip():
         item = item.model_copy(update={"detail": detail.strip()})
-    persist_items([item], storage)
+    counts = persist_items([item], storage)
     storage.set_transcript_claim_status(claim.proposal_id, "confirmed")
-    return item
+    _rerender(config, storage)
+    label = f"{item.kind.value}: {item.name}"
+    if counts.conflicts:
+        return (
+            f"Stored as a conflict: your profile already has a {label} with a different "
+            f"detail. Settle it with profile_manage action='resolve' (CLI: wingman profile "
+            f"resolve) on item {item.item_id[:8]}; until then assessments use the existing one."
+        )
+    if counts.updated:
+        return f"Updated your profile: {label}, replacing the earlier claim from this call."
+    if counts.evidence_merged:
+        return f"Already in your profile: {label}. The call's quote was added as more evidence."
+    if counts.skipped_duplicates:
+        return f"Already in your profile: {label}. Nothing changed."
+    return f"Added to your profile: {label}."
 
 
 def reject_claim(ref: str, storage: Storage) -> ClaimProposal:

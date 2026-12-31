@@ -3878,8 +3878,7 @@ def transcript_claims(
             if action == "list":
                 return render_claims(pending_claims(storage))
             if action == "confirm":
-                item = confirm_claim(claim, storage, name=name, detail=detail)
-                return f"Added to your profile: {item.kind.value}: {item.name}."
+                return confirm_claim(claim, config, storage, name=name, detail=detail)
             if action == "reject":
                 dropped = reject_claim(claim, storage)
                 return f"Rejected: {dropped.item.name}. Nothing was stored."

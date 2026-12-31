@@ -138,16 +138,48 @@ def test_each_claim_is_confirmed_or_rejected_on_its_own(filed) -> None:
         assert "looks like transcription damage" in shown
         assert held[1].flags and not held[0].flags
 
-        stored = confirm_claim(held[0].short_id, storage, name="Built Infinitus's data platform")
-        assert stored.name == "Built Infinitus's data platform"
-        assert stored.evidence[0].quote == "built the data platform"
+        said = confirm_claim(
+            held[0].short_id, config, storage, name="Built Infinitus's data platform"
+        )
+        assert said.startswith("Added to your profile")
         reject_claim(held[1].short_id, storage)
 
-        names = [item.name for item in storage.list_profile_items()]
-        assert names == ["Built Infinitus's data platform"]
+        items = storage.list_profile_items()
+        assert [item.name for item in items] == ["Built Infinitus's data platform"]
+        assert items[0].evidence[0].quote == "built the data platform"
         assert pending_claims(storage) == []
         with pytest.raises(IngestError):
-            confirm_claim(held[1].short_id, storage)
+            confirm_claim(held[1].short_id, config, storage)
+    # The career artifacts follow the profile, as every other profile write does.
+    assert "Built Infinitus's data platform" in (config.reports_dir / "career.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_a_clashing_claim_is_reported_as_a_conflict(filed) -> None:
+    """Codex on PR 753: a claim that clashes with one from another source is
+    stored as a conflict, and confirming must say so, not "Added"."""
+    from uuid import uuid4
+
+    from wingman.domain.profile import EvidenceSpan
+
+    config, digest = filed
+    provider = Scripted(
+        [{**_item("Data platform", "built the data platform"), "detail": "From the call."}]
+    )
+    with Storage(config.db_path) as storage:
+        held, _ = propose_claims(digest, "Dave Holmes-Kinsella", config, storage, provider)
+        resume_claim = held[0].item.model_copy(
+            update={
+                "item_id": str(uuid4()),
+                "detail": "From the resume.",
+                "evidence": [EvidenceSpan(source_record_id="resume-record", quote="data platform")],
+            }
+        )
+        storage.add_profile_item(resume_claim)
+        said = confirm_claim(held[0].short_id, config, storage)
+    assert said.startswith("Stored as a conflict")
+    assert "resolve" in said
 
 
 def test_an_unfiled_transcript_or_unknown_speaker_proposes_nothing(filed) -> None:

@@ -7830,11 +7830,11 @@ def transcript_claims_confirm(
     _require_workspace(config, "changed")
     try:
         with Storage(config.db_path) as storage:
-            item = confirm_claim(claim, storage, name=name, detail=detail)
+            outcome = confirm_claim(claim, config, storage, name=name, detail=detail)
     except IngestError as exc:
         typer.echo(f"transcripts claims confirm failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
-    typer.echo(f"Added to your profile: {item.kind.value}: {item.name}.")
+    typer.echo(outcome)
 
 
 @claims_app.command("reject")
