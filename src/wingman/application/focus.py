@@ -444,11 +444,16 @@ def _relationship_review_actions(storage: Storage) -> list[ActionItem]:
     return actions
 
 
-def _stale_commitment_actions(storage: Storage) -> list[ActionItem]:
+def _stale_commitment_actions(
+    storage: Storage, ticklered: frozenset[str] = frozenset()
+) -> list[ActionItem]:
     """A commitment waiting on the user for two weeks earns a nudge (#435).
 
     One triageable action per item, so mute and snooze apply to that one.
     Only "waiting on me": what someone else owes the user is theirs to send.
+    A next move whose person already got a relationship tickler this run is
+    left to that tickler, so one step has one nudge to snooze or mute;
+    ``ticklered`` names those people.
     """
     from wingman.application.commitments import STALE_AFTER_DAYS, open_commitments
     from wingman.domain.relationship import Owes
@@ -458,6 +463,8 @@ def _stale_commitment_actions(storage: Storage) -> list[ActionItem]:
     for item in open_commitments(storage):
         age = item.age_days(now)
         if item.owes is not Owes.ME or age < STALE_AFTER_DAYS:
+            continue
+        if item.from_next_move and item.person in ticklered:
             continue
         actions.append(
             ActionItem(
@@ -804,7 +811,10 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
     if review is not None:
         actions.append(review)
     actions.extend(_relationship_review_actions(storage))
-    actions.extend(_stale_commitment_actions(storage))
+    ticklered = frozenset(
+        action.who for action in actions if action.key.startswith("relationship:")
+    )
+    actions.extend(_stale_commitment_actions(storage, ticklered))
     heap_action = _heap_hot_action(storage)
     if heap_action is not None:
         actions.append(heap_action)

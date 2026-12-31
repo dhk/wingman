@@ -545,6 +545,40 @@ def test_a_next_move_marked_done_is_not_asked_for_again(
         assert not next_move_done(objective, storage)
 
 
+def test_a_stale_next_move_gets_one_nudge_not_two(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#435: a next move two weeks old on an overnight person is the
+    tickler's to nudge; no second commitment: action for the same step."""
+    from datetime import UTC, datetime, timedelta
+
+    from wingman.application.commitments import STALE_AFTER_DAYS
+    from wingman.application.relationship import save_objective
+
+    def empty_feed(url: str) -> bytes:
+        return b'<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>'
+
+    import wingman.application.news as news_module
+    import wingman.application.people as people_module
+
+    config = load_config()
+    monkeypatch.setattr(people_module, "fetch_url", empty_feed)
+    monkeypatch.setattr(news_module, "fetch_url", empty_feed)
+    with Storage(config.db_path) as storage:
+        add_person("Jane Author", storage, substack_url="https://jane.substack.com")
+        storage.watchlist_add(OVERNIGHT_LIST, "person", "Jane Author")
+        objective = save_objective("Jane Author", "Goal.", "Thesis.", "Send the draft.", storage)
+        storage.save_objective(
+            objective.model_copy(
+                update={"updated_at": datetime.now(UTC) - timedelta(days=STALE_AFTER_DAYS + 1)}
+            )
+        )
+        report = overnight_run(config, storage)
+    keys = [action.key for action in report.actions]
+    assert "relationship:jane author" in keys
+    assert not any(key.startswith("commitment:") for key in keys)
+
+
 def test_tickler_staleness_boundary_day_before_and_of(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
