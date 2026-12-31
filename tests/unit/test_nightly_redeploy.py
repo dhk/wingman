@@ -416,3 +416,19 @@ def test_installer_wires_the_failure_notice_and_writes_settings_once(tmp_path: P
     again = _install(tmp_path, SUDO_USER="dhk")
     assert again.returncode == 0, again.stderr
     assert conf.read_text() == "WINGMAN_NIGHTLY_OPERATOR=someone-else\n"
+
+
+def test_installer_leaves_an_existing_etc_wingman_mode_alone(tmp_path: Path) -> None:
+    etc = tmp_path / "root/etc/wingman"
+    etc.mkdir(parents=True)
+    etc.chmod(0o750)
+    result = _install(tmp_path, SUDO_USER="dhk")
+    assert result.returncode == 0, result.stderr
+    assert oct(etc.stat().st_mode & 0o777) == "0o750"
+    assert oct((etc / "nightly.env").stat().st_mode & 0o777) == "0o600"
+
+
+def test_installer_creates_etc_wingman_restricted(tmp_path: Path) -> None:
+    result = _install(tmp_path, SUDO_USER="dhk")
+    assert result.returncode == 0, result.stderr
+    assert oct((tmp_path / "root/etc/wingman").stat().st_mode & 0o777) == "0o750"

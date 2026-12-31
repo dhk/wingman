@@ -106,7 +106,10 @@ fi
 # never overwritten by a re-run.
 CONF_DIR="$ROOT/etc/wingman"
 if [ ! -f "$CONF_DIR/nightly.env" ]; then
-  install -d -m 755 "$CONF_DIR"
+  # Never change an existing /etc/wingman: the shared provisioning sets it
+  # 750 root:wingman, and that mode is the access boundary for what is in
+  # it (the registry, broadcasts). Create it the same restricted way.
+  [ -d "$CONF_DIR" ] || install -d -m 750 "$CONF_DIR"
   OPERATOR_LINE=""
   if [ -n "$DEPLOY_USER" ] && [ "$DEPLOY_USER" != root ]; then
     OPERATOR_LINE="WINGMAN_NIGHTLY_OPERATOR=$DEPLOY_USER"
@@ -118,10 +121,10 @@ $OPERATOR_LINE
 # Where a failed run's Todoist task goes. Leave unset to use the shared
 # service's WINGMAN_OPERATOR_TODOIST_TOKEN / _PROJECT_ID (docs/SERVER.md).
 # WINGMAN_NIGHTLY_TODOIST_PROJECT_ID=
-# A token of its own makes this file a secret: keep it mode 600.
 # WINGMAN_NIGHTLY_TODOIST_TOKEN=
 CONF
-  chmod 644 "$CONF_DIR/nightly.env"
+  # Root-only: only root's nightly units read it, and it may hold a token.
+  chmod 600 "$CONF_DIR/nightly.env"
   say "wrote $CONF_DIR/nightly.env${OPERATOR_LINE:+ (operator: $DEPLOY_USER)}"
 else
   say "kept $CONF_DIR/nightly.env as it is"

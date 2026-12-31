@@ -1499,7 +1499,7 @@ naming any that differ. It never updates them itself, because then a pushed
 commit could change what root runs.
 
 The installer writes `/etc/wingman/nightly.env` once and never overwrites
-it. `WINGMAN_NIGHTLY_OPERATOR` names the account whose checkout the job
+it, and it never changes the mode of an existing `/etc/wingman`. `WINGMAN_NIGHTLY_OPERATOR` names the account whose checkout the job
 updates (the account that ran `sudo`). Without it, the job only redeploys
 the shared process and says so.
 
@@ -1509,8 +1509,8 @@ failed on <host>". Its description holds the time, the job's last 15 log
 lines and the `journalctl` command. It uses the shared service's
 `WINGMAN_OPERATOR_TODOIST_TOKEN` and `_PROJECT_ID` (below), unless
 `nightly.env` sets `WINGMAN_NIGHTLY_TODOIST_TOKEN` or
-`WINGMAN_NIGHTLY_TODOIST_PROJECT_ID`. A token there makes the file a secret:
-`chmod 600` it. With no token, the journal is the only notice, and a refused
+`WINGMAN_NIGHTLY_TODOIST_PROJECT_ID`. The file is root-only (mode 600), so a
+token there stays private. With no token, the journal is the only notice, and a refused
 call is logged as a WARNING. Delivery is best effort and is not retried. To
 check that it works end to end, run
 `sudo systemctl start wingman-nightly-redeploy-failed.service` and look for
