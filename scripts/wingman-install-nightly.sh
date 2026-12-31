@@ -8,13 +8,16 @@
 # Idempotent.
 #
 # Usage: sudo ./wingman-install-nightly.sh
-# Env overrides: WINGMAN_NIGHTLY_ROOT (path prefix, for tests)
+# Env overrides: WINGMAN_NIGHTLY_ROOT (path prefix, for tests),
+#   WINGMAN_DEPLOY_USER (who may start the redeploy without a password;
+#   defaults to the account that ran sudo)
 
 set -euo pipefail
 
 ROOT="${WINGMAN_NIGHTLY_ROOT:-}"
 LIB="$ROOT/usr/local/lib/wingman"
 UNITS="$ROOT/etc/systemd/system"
+SUDOERS="$ROOT/etc/sudoers.d"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 say() { printf '==> %s\n' "$*"; }
@@ -54,6 +57,38 @@ OnCalendar=*-*-* 04:15 America/Los_Angeles
 [Install]
 WantedBy=timers.target
 UNIT
+
+# Deploy from chat: one account may start this one unit without a password,
+# so a Claude session running as that account can run the same tested
+# redeploy the timer runs, and nothing else. The rule names the exact
+# command and arguments; sudo refuses any other systemctl call, and
+# wingman-ctl itself stays behind a password.
+DEPLOY_USER="${WINGMAN_DEPLOY_USER:-${SUDO_USER:-}}"
+if [ -z "$DEPLOY_USER" ] || [ "$DEPLOY_USER" = root ]; then
+  say "no deploy user (run with sudo from your own account, or set WINGMAN_DEPLOY_USER); skipping the sudoers rule"
+elif ! [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+  # A bash match over the whole value, not grep: grep matches line by line,
+  # so a value with a newline would pass on its last line and smuggle a
+  # second sudoers rule through.
+  echo "refusing deploy user '$DEPLOY_USER': not a plain account name" >&2
+  exit 1
+else
+  SYSTEMCTL="$(readlink -f "$(command -v systemctl)")"
+  RULE="$(mktemp)"
+  trap 'rm -f "$RULE"' EXIT
+  printf '%s ALL=(root) NOPASSWD: %s start wingman-nightly-redeploy.service\n' \
+    "$DEPLOY_USER" "$SYSTEMCTL" > "$RULE"
+  chmod 440 "$RULE"
+  if command -v visudo >/dev/null 2>&1; then
+    visudo -cqf "$RULE" || { echo "visudo rejected the deploy rule; nothing installed" >&2; exit 1; }
+  elif [ -z "$ROOT" ]; then
+    echo "visudo not found; refusing to install a sudoers rule unchecked" >&2
+    exit 1
+  fi
+  [ -d "$SUDOERS" ] || install -d -m 750 "$SUDOERS"
+  install -m 440 "$RULE" "$SUDOERS/wingman-deploy"
+  say "deploy rule: $DEPLOY_USER may run 'sudo systemctl start wingman-nightly-redeploy.service'"
+fi
 
 systemctl daemon-reload
 systemctl enable --now wingman-nightly-redeploy.timer
