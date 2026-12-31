@@ -122,12 +122,52 @@ def _todo_html(report: CompletenessReport) -> list[str]:
     return parts
 
 
+def _where_you_are_html(report: CompletenessReport) -> list[str]:
+    """The initiative readout (docs/COMPLETION-DESIGN.md), HTML twin of the
+    Markdown section: three dimensions, per-initiative gaps, and a next
+    action that is always present — no blank slate."""
+    from wingman.application.initiatives import initiative_readout
+
+    readout = initiative_readout(report)
+    parts = ['<div class="section-divider"><span>Where you are</span></div>']
+    for dimension in readout.dimensions:
+        parts.append(f"<h3>{_e(dimension.title)}</h3>")
+        parts.append('<ul class="sub-list">')
+        for initiative in dimension.initiatives:
+            state = "complete" if initiative.complete else "in progress"
+            details = [f"has: {item}" for item in initiative.present]
+            details += [f"missing: {gap.label}" for gap in initiative.gaps]
+            suffix = (
+                f' — <span class="dim">{"; ".join(_e(d) for d in details)}</span>'
+                if details
+                else ""
+            )
+            parts.append(f"<li><b>{_e(initiative.title)}</b> ({state}){suffix}</li>")
+        parts.append("</ul>")
+    action = readout.next_action
+    badge = (
+        f'<span class="dim">[{_OPERATOR_BADGES[action.origin]}] </span>'
+        if action.from_the_operator
+        else ""
+    )
+    attribution = (
+        f'<br><span class="dim">{_e(action.attribution)}</span>' if action.attribution else ""
+    )
+    parts.append(
+        f"<p>{badge}<b>Next: {_e(action.title)}</b><br>"
+        f'<span class="dim">{_e(action.why)}</span><br>'
+        f"<code>{_e(action.how)}</code>{attribution}</p>"
+    )
+    return parts
+
+
 def render_completeness_html(report: CompletenessReport) -> str:
     career = report.career
     body: list[str] = [
         f"<h1>Completeness — {report.generated_at.date().isoformat()}</h1>",
         '<div class="meta">local data only — no fetch, no model call</div>',
         *_todo_html(report),
+        *_where_you_are_html(report),
         '<div class="section-divider"><span>Career Profile</span></div>',
         _meter("Roles", career.roles),
         _meter("Achievements", career.achievements),
