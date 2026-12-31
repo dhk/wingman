@@ -1486,6 +1486,18 @@ The timer runs root-owned copies in `/usr/local/lib/wingman`. Re-run the
 installer after a change to `wingman-nightly-redeploy.sh`,
 `wingman-redeploy-shared.sh` or `wingman-register-service.sh`.
 
+**Deploying from chat.** The installer also writes
+`/etc/sudoers.d/wingman-deploy`, which lets one account (the one that ran
+`sudo`, or `WINGMAN_DEPLOY_USER`) run exactly
+`sudo systemctl start wingman-nightly-redeploy.service` without a password,
+and nothing else. A Claude session running as that account on the host can
+then deploy when asked: it starts that unit, which runs the same path the
+timer does (stops if the checkout is off `main` or cannot fast-forward, redeploys only
+if `/health` is behind `main`), and then reports the version `/health`
+shows. The rule is checked with `visudo` before it is installed. Remove it
+with `sudo rm /etc/sudoers.d/wingman-deploy`. A host installed before this
+rule existed gets it when the installer is re-run.
+
 **Redeploying the shared process** by hand (#150's "safe restart
 primitive"; nothing deploys on merge). One command instead of
 hand-constructing the pull/reinstall/restart/verify sequence live —
