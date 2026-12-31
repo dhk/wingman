@@ -66,7 +66,10 @@ UNIT
 DEPLOY_USER="${WINGMAN_DEPLOY_USER:-${SUDO_USER:-}}"
 if [ -z "$DEPLOY_USER" ] || [ "$DEPLOY_USER" = root ]; then
   say "no deploy user (run with sudo from your own account, or set WINGMAN_DEPLOY_USER); skipping the sudoers rule"
-elif ! printf '%s' "$DEPLOY_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$'; then
+elif ! [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+  # A bash match over the whole value, not grep: grep matches line by line,
+  # so a value with a newline would pass on its last line and smuggle a
+  # second sudoers rule through.
   echo "refusing deploy user '$DEPLOY_USER': not a plain account name" >&2
   exit 1
 else

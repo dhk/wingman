@@ -176,7 +176,9 @@ def test_no_rule_without_a_named_non_root_user(tmp_path: Path, user: str) -> Non
     assert "skipping the sudoers rule" in result.stdout
 
 
-@pytest.mark.parametrize("user", ["dhk ALL=(ALL) ALL #", "Bad", "a b", "-x"])
+@pytest.mark.parametrize(
+    "user", ["dhk ALL=(ALL) ALL #", "Bad", "a b", "-x", "ops ALL=(ALL) NOPASSWD: ALL\nsafe"]
+)
 def test_a_deploy_user_that_is_not_a_plain_name_is_refused(tmp_path: Path, user: str) -> None:
     result = _install(tmp_path, WINGMAN_DEPLOY_USER=user)
     assert result.returncode != 0
