@@ -105,6 +105,21 @@ class PostingDetails(BaseModel):
     fetched_at: datetime | None = None
 
 
+class HardFilterVerdict(BaseModel):
+    """A posting stopped by one of the person's hard filters at assess time (#500).
+
+    Recorded, not dropped: the clause that fired and the posting's own
+    words that broke it, so a listing can say why rather than show a gap.
+    """
+
+    clause: str
+    quote: str = ""
+    judged_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # Provenance: "provider/model" and the judge's prompt version.
+    judged_by: str = ""
+    prompt_version: str = ""
+
+
 class Opportunity(BaseModel):
     """A role under consideration: requirements, fit assessment, status, next action.
 
@@ -122,7 +137,48 @@ class Opportunity(BaseModel):
     assessments: list[RequirementAssessment]
     # None for anything assessed before #497; those are not backfilled.
     posting: PostingDetails | None = None
+    # Set when assess stopped at a hard filter (#500): requirements and
+    # assessments are then empty, because nothing was scored.
+    filtered: HardFilterVerdict | None = None
+    # The posting's identity across re-fetches (#499): its normalized URL,
+    # '' when it was pasted or uploaded with none. A re-assessment with the
+    # same key supersedes this opportunity's current run instead of adding a
+    # second opportunity.
+    posting_key: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # When the current assessment ran. None for rows saved before #499,
+    # where created_at is the only date known.
+    assessed_at: datetime | None = None
+
+
+class AssessmentRun(BaseModel):
+    """One assessment of one opportunity, kept whole (#499).
+
+    The opportunity row holds the current run; every run, current or
+    superseded, is here, so a re-assessment never overwrites what an
+    earlier one said. The two hashes say whether the inputs changed
+    between runs: the posting's text and the active profile.
+    """
+
+    run_id: str = Field(default_factory=lambda: str(uuid4()))
+    opportunity_id: str
+    source_record_id: str
+    requirements: list[Requirement] = Field(default_factory=list)
+    assessments: list[RequirementAssessment] = Field(default_factory=list)
+    filtered: HardFilterVerdict | None = None
+    posting_hash: str = ""
+    profile_fingerprint: str = ""
+    # The other two inputs that decide a run (#499 review): the saved job
+    # criteria the hard-filter check read ('' when none were read), and
+    # whether a full assessment was forced past that check.
+    criteria_hash: str = ""
+    forced: bool = False
+    prompts: str = ""
+    # Reconstructed from an opportunity saved before #499, when the inputs
+    # were not recorded: such a run cannot say whether inputs changed.
+    backfilled: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    superseded_by: str | None = None
 
 
 def count_verdicts(assessments: list[RequirementAssessment]) -> dict[FitVerdict, int]:

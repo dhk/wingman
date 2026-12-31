@@ -16,6 +16,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from wingman.domain.names import name_key
+
 
 class PersonOrigin(StrEnum):
     MANUAL = "manual"
@@ -76,7 +78,7 @@ class Person(BaseModel):
 
     @property
     def name_key(self) -> str:
-        return " ".join(self.name.lower().split())
+        return name_key(self.name)
 
     @property
     def sources(self) -> list[FeedSource]:

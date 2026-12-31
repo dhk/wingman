@@ -51,7 +51,7 @@ from wingman.application.answers import (
     save_answer,
 )
 from wingman.application.assess import assess_job as assess_job_use_case
-from wingman.application.assess import fetch_job_posting
+from wingman.application.assess import fetch_job_posting, render_assess_result
 from wingman.application.backup import create_backup
 from wingman.application.company_deep_dive import (
     render_findings,
@@ -188,6 +188,7 @@ from wingman.application.triage import (
     snooze_action,
     unmute_action,
 )
+from wingman.domain.names import name_key
 from wingman.domain.outreach import OutreachPurpose
 from wingman.domain.person import FeedAttribution, FeedKind, FeedSource, Person
 from wingman.infrastructure import wispr_auth
@@ -3585,12 +3586,17 @@ def profile_manage(
 
 
 @server.tool()
-def assess_job(job_description: str) -> str:
+def assess_job(job_description: str, force: bool = False) -> str:
     """Assess a job description against the career profile; returns the cited fit brief.
 
     Requirements are extracted with verbatim quotes and each is judged
     met/partial/gap/unknown citing only real profile items — unsupported
     verdicts are downgraded by deterministic validation.
+
+    The user's saved hard filters are checked first (#500). A posting that
+    fails one is recorded as filtered, with the clause and the posting's
+    words, and nothing is scored. Pass force=true only when the user, having
+    seen that, asks for a full assessment anyway.
     """
     config = _ready_config()
     if config is None:
@@ -3608,10 +3614,11 @@ def assess_job(job_description: str) -> str:
                 storage,
                 get_provider(CapabilityClass.EXTRACT_FAST, config),
                 get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config),
+                force=force,
             )
     except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
         return f"Assessment failed: {exc}"
-    return Path(report.brief_md_path).read_text(encoding="utf-8")
+    return render_assess_result(report)
 
 
 @server.tool()
@@ -3820,6 +3827,74 @@ def corpus_list() -> str:
 
 
 @server.tool()
+def transcript_claims(
+    action: str = "list",
+    reviewed_hash: str = "",
+    speaker: str = "",
+    claim: str = "",
+    name: str = "",
+    detail: str = "",
+) -> str:
+    """Profile claims from a filed call transcript, each confirmed by the user (#394).
+
+    action:
+    - 'propose': extract achievements and skills from ONE speaker's own turns
+      of a transcript already filed with ingest_transcript (reviewed_hash is
+      the review hash it gave). speaker is that speaker's label exactly as
+      the transcript shows it. Speaker labels are machine-generated and can
+      be wrong, so ask the user which label is them first; never guess.
+      Only their own words in the Transcript tab are read, never Gemini's
+      notes. Nothing is stored in the profile: each claim waits as a
+      proposal with an 8-character id.
+    - 'list': the proposals still waiting.
+    - 'confirm': store claim (the id) after the user has read its quote and
+      said yes. name/detail are the user's own rewording of the claim, if
+      they gave one; the quote is never changed, because it is what the
+      transcript says. Confirm one claim per user yes, never in bulk.
+    - 'reject': drop claim. When a quote misstates what the user said (a
+      misheard word, a stutter), reject it, then offer to capture the fact
+      in their own words with qa_capture.
+
+    Show every quote exactly as returned, with its transcription-damage
+    warnings. Costs one extraction model call per 'propose'.
+    """
+    from wingman.application.transcript_claims import (
+        confirm_claim,
+        pending_claims,
+        propose_claims,
+        reject_claim,
+        render_claims,
+    )
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            if action == "propose":
+                if not reviewed_hash.strip() or not speaker.strip():
+                    return "propose needs reviewed_hash and speaker. Nothing was proposed."
+                held, rejected = propose_claims(
+                    reviewed_hash,
+                    speaker,
+                    config,
+                    storage,
+                    get_provider(CapabilityClass.EXTRACT_FAST, config),
+                )
+                return render_claims(held, rejected)
+            if action == "list":
+                return render_claims(pending_claims(storage))
+            if action == "confirm":
+                return confirm_claim(claim, config, storage, name=name, detail=detail)
+            if action == "reject":
+                dropped = reject_claim(claim, storage)
+                return f"Rejected: {dropped.item.name}. Nothing was stored."
+    except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
+        return f"transcript_claims failed: {exc}"
+    return f"unknown action {action!r}; use propose, list, confirm or reject."
+
+
+@server.tool()
 def ingest_transcript(
     content_base64: str, filename: str, note_for: str = "", reviewed_hash: str = ""
 ) -> str:
@@ -3851,7 +3926,7 @@ def ingest_transcript(
         if not reviewed_hash:
             return preview + "\nNothing was filed: pass reviewed_hash from the approved preview."
         with Storage(config.db_path) as storage:
-            if storage.find_person_by_name_key(" ".join(note_for.lower().split())) is None:
+            if storage.find_person_by_name_key(name_key(note_for)) is None:
                 found = _find_person(storage, note_for)
                 hint = found if isinstance(found, str) else f"Use the full name {found.name!r}."
                 return preview + "\nNothing was filed: " + hint
@@ -3938,7 +4013,7 @@ def ingest_resume_url(url: str) -> str:
 
 
 def _name_key(name: str) -> str:
-    return " ".join(name.lower().split())
+    return name_key(name)
 
 
 def _find_person(storage: Storage, name: str) -> Person | str:
@@ -4053,8 +4128,11 @@ def people_list(watched_only: bool = False, warmest: bool = False) -> str:
     config = _ready_config()
     if config is None:
         return _NOT_INITIALIZED
+    from wingman.application.people import name_collision_notes
+
     with Storage(config.db_path) as storage:
         everyone = storage.list_people()
+        notes = name_collision_notes(storage)
     warmth = assess_all(everyone)
     people = [person for person in everyone if not is_company_anchor(person)]
     if watched_only:
@@ -4073,7 +4151,7 @@ def people_list(watched_only: bool = False, warmest: bool = False) -> str:
         lines.append(
             f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
         )
-    return "\n".join([*lines, f"{len(people)} people."])
+    return "\n".join([*lines, f"{len(people)} people.", *notes])
 
 
 @server.tool()
@@ -4978,7 +5056,7 @@ def overnight(drive: bool = True) -> str:
 
 
 @server.tool()
-def assess_job_url(url: str) -> str:
+def assess_job_url(url: str, force: bool = False) -> str:
     """Fetch a job posting from its https:// URL and assess it against the profile.
 
     One explicit GET (RFC-009/024): the page's visible text is archived to the
@@ -4991,6 +5069,9 @@ def assess_job_url(url: str) -> str:
     own browser), and offer to remind them to do it, daily or on a cadence
     they pick, until they have. When they send the PDF, assess it with
     assess_job_file.
+
+    Hard filters are checked first, and force=true skips them, as in
+    assess_job (#500).
     """
     config = _ready_config()
     if config is None:
@@ -5004,14 +5085,15 @@ def assess_job_url(url: str) -> str:
                 storage,
                 get_provider(CapabilityClass.EXTRACT_FAST, config),
                 get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config),
+                force=force,
             )
     except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
         return f"assess failed: {exc}"
-    return Path(report.brief_md_path).read_text(encoding="utf-8")
+    return render_assess_result(report)
 
 
 @server.tool()
-def assess_job_file(content_base64: str, filename: str) -> str:
+def assess_job_file(content_base64: str, filename: str, force: bool = False) -> str:
     """Assess a job posting supplied as a file (.pdf/.md/.txt), max 10 MiB (#517).
 
     For a posting whose site blocks assess_job_url: the user saves the page
@@ -5019,7 +5101,8 @@ def assess_job_file(content_base64: str, filename: str) -> str:
     actual attachment as standard base64; never invent bytes or pass a path.
     The file is archived to the inbox as the provenance record, then
     assessed exactly like assess_job; its text goes to the configured
-    extraction and assessment providers, as there.
+    extraction and assessment providers, as there. Hard filters and
+    force=true work as in assess_job (#500).
     """
     config = _ready_config()
     if config is None:
@@ -5043,12 +5126,12 @@ def assess_job_file(content_base64: str, filename: str) -> str:
         return f"Nothing was assessed: {exc} The upload was not kept."
     try:
         with Storage(config.db_path) as storage:
-            report = assess_job_use_case(path, config, storage, extract, synthesize)
+            report = assess_job_use_case(path, config, storage, extract, synthesize, force=force)
     except IngestError as exc:
         return f"Nothing was assessed: {exc}"
     except (ProviderError, ProposalParseError) as exc:
         return f"assess failed: {exc}"
-    return Path(report.brief_md_path).read_text(encoding="utf-8")
+    return render_assess_result(report)
 
 
 @server.tool()
@@ -5101,6 +5184,31 @@ def opportunities_list() -> str:
     with Storage(config.db_path) as storage:
         summaries = list_opportunity_summaries(storage, config)
     return render_opportunity_listing(summaries)
+
+
+@server.tool()
+def assessment_diff(opportunity: str) -> str:
+    """Compare a role's last two assessments, requirement by requirement (#499).
+
+    opportunity is the 8-character id opportunities_list prints, or a unique
+    title fragment. Lists each verdict that moved (met → unknown and so on),
+    requirements that appeared or disappeared, and whether the posting text
+    and the profile changed between the runs. When neither changed and
+    verdicts still moved, the reply leads with that: it points at the
+    assessor, not the job, so say it to the user as such rather than as news
+    about the role. Local data only, no model call.
+    """
+    from wingman.application.assessment_diff import assessment_diff as diff_use_case
+    from wingman.application.assessment_diff import render_assessment_diff
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            return render_assessment_diff(diff_use_case(opportunity, storage))
+    except IngestError as exc:
+        return f"assessment_diff failed: {exc}"
 
 
 @server.tool()

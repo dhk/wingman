@@ -21,8 +21,27 @@ project's direction.
 Read the [README](README.md) first; it describes what the project does today
 and what is still planned.
 
+## Checks before a pull request
+
+The commands are in the README's
+[development checkout](README.md#development-checkout) section. The default
+test run makes no live model, embedding, search or external-write calls.
+
+## Where the rules live
+
+This file says how a contribution is accepted. It doesn't restate the
+engineering rules, which are authoritative elsewhere:
+
+- [`AGENTS.md`](AGENTS.md): working method and invariants for anyone, person
+  or agent, changing the code.
+- [`VISION.md`](VISION.md#product-invariants): the Product Invariants a change
+  must not break.
+- [`docs/RFC.md`](docs/RFC.md) (indexed in [`docs/RFC-INDEX.md`](docs/RFC-INDEX.md)):
+  decisions already made. A change that reverses one adds an entry.
+- [`docs/SURFACE-PARITY.md`](docs/SURFACE-PARITY.md): every new CLI command or
+  MCP tool needs a row; a test enforces it.
+
 ## Security
 
 Do not put credentials, personal data or exploit details in a public issue
-or pull request. Open a non-sensitive issue asking for a private channel
-instead.
+or pull request. See [`SECURITY.md`](SECURITY.md#reporting-a-problem).

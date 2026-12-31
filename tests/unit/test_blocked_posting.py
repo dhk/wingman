@@ -99,9 +99,9 @@ def test_assess_job_file_assesses_the_pdf(workspace: Path, monkeypatch: pytest.M
     brief = workspace / "brief.md"
     brief.write_text("# Fit brief", encoding="utf-8")
 
-    def fake_assess(job_path, config, storage, extract, assess):  # type: ignore[no-untyped-def]
+    def fake_assess(job_path, config, storage, extract, assess, force=False):  # type: ignore[no-untyped-def]
         seen.append(_read_job(job_path))
-        return SimpleNamespace(brief_md_path=str(brief))
+        return SimpleNamespace(brief_md_path=str(brief), filtered=None, filter_note="")
 
     monkeypatch.setattr(mcp, "assess_job_use_case", fake_assess)
     monkeypatch.setattr(mcp, "get_provider", lambda capability, config: None)

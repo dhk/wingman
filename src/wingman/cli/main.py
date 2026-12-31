@@ -167,6 +167,7 @@ from wingman.application.triage import (
 )
 from wingman.cli.loops import loop_app
 from wingman.domain.model_usage import Payer
+from wingman.domain.names import name_key
 from wingman.domain.outreach import OutreachPurpose
 from wingman.domain.person import Person
 from wingman.infrastructure import doctor_deep, wispr_auth
@@ -252,6 +253,10 @@ transcripts_app = typer.Typer(help="Call transcripts: where they come from (RFC-
 app.add_typer(transcripts_app, name="transcripts")
 sources_app = typer.Typer(help="Configure and dry-run transcript sources.")
 transcripts_app.add_typer(sources_app, name="sources")
+claims_app = typer.Typer(
+    help="Profile claims from a filed transcript, each confirmed before it is stored (#394)."
+)
+transcripts_app.add_typer(claims_app, name="claims")
 opportunities_app = typer.Typer(help="Inspect assessed opportunities and record their stage.")
 app.add_typer(opportunities_app, name="opportunities")
 subjects_app = typer.Typer(
@@ -1721,8 +1726,17 @@ def assess(
         help="Fetch the posting straight from its https:// URL instead — one explicit "
         "GET (RFC-009), archived to the inbox as the provenance record (RFC-024).",
     ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Assess in full even if the posting fails one of your hard filters (#500).",
+    ),
 ) -> None:
-    """Assess a job description against the profile and write a cited fit brief."""
+    """Assess a job description against the profile and write a cited fit brief.
+
+    Your saved hard filters are checked first: a posting that fails one is
+    recorded as filtered, with the reason, and nothing is scored.
+    """
     configure_logging()
     config = load_config()
     if not config.db_path.exists():
@@ -1743,7 +1757,9 @@ def assess(
         extract_provider = get_provider(CapabilityClass.EXTRACT_FAST, config)
         assess_provider = get_provider(CapabilityClass.SYNTHESIZE_BALANCED, config)
         with Storage(config.db_path) as storage:
-            report = assess_job(job, config, storage, extract_provider, assess_provider)
+            report = assess_job(
+                job, config, storage, extract_provider, assess_provider, force=force
+            )
     except (IngestError, ModelConfigError, ProviderError) as exc:
         typer.echo(f"assess failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -1755,6 +1771,15 @@ def assess(
         )
         raise typer.Exit(code=1) from exc
 
+    if report.filtered is not None:
+        typer.echo(f"Filtered: {report.title} ({report.opportunity_id})")
+        typer.echo(f"  hard filter: {report.filtered.clause}")
+        if report.filtered.quote:
+            typer.echo(f'  posting says: "{report.filtered.quote}"')
+        typer.echo("Nothing was scored. Re-run with --force to assess it in full anyway.")
+        return
+    if report.filter_note:
+        typer.echo(report.filter_note)
     typer.echo(f"Opportunity: {report.title} ({report.opportunity_id})")
     verdicts = "  ".join(f"{name}: {count}" for name, count in sorted(report.verdicts.items()))
     typer.echo(f"Requirements: {report.requirements}  {verdicts}")
@@ -1924,7 +1949,7 @@ def _resolve_person(storage: Storage, name: str, action: str) -> Person:
     candidates = match_people(storage, name)
     if len(candidates) == 1:
         person = candidates[0]
-        if person.name_key != " ".join(name.lower().split()):
+        if person.name_key != name_key(name):
             typer.echo(f"→ {person.name}")
         return person
     if 2 <= len(candidates) <= _PICKER_LIMIT:
@@ -2117,8 +2142,11 @@ def people_list(
 
     config = load_config()
     _require_workspace(config, "listed")
+    from wingman.application.people import name_collision_notes
+
     with Storage(config.db_path) as storage:
         everyone = storage.list_people()
+        notes = name_collision_notes(storage)
     warmth = assess_all(everyone)
     people = [person for person in everyone if not is_company_anchor(person)]
     if watched:
@@ -2141,6 +2169,8 @@ def people_list(
             f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
         )
     typer.echo(f"{len(people)} people.")
+    for note in notes:
+        typer.echo(note)
 
 
 @people_app.command("add-feed")
@@ -3931,7 +3961,7 @@ def overnight(
     news provider), embeddings, fresh POV cards, company themes, briefs, and
     exports for everything on the 'overnight' watchlist. Ends in a digest
     under reports/digests/ — what changed, what failed, what to consider
-    following next. Schedule it yourself (launchd/cron — see README);
+    following next. Schedule it yourself (launchd/cron — see docs/INSTALL.md);
     wingman runs no daemon. The digest itself pushes to Drive once you've
     run 'wingman drive auth' (RFC-053, #205) — that adds one upload of a
     file that is already written, and changes nothing about the provider
@@ -7777,6 +7807,81 @@ def changes(
         raise typer.Exit(code=1) from exc
 
 
+@claims_app.command("propose")
+def transcript_claims_propose(
+    reviewed_hash: str = typer.Argument(..., help="The review hash the transcript was filed with."),
+    speaker: str = typer.Option(
+        ..., "--speaker", help="Your speaker label, exactly as the transcript shows it."
+    ),
+) -> None:
+    """Extract claims from your own turns; nothing is stored until you confirm each."""
+    configure_logging()
+    from wingman.application.transcript_claims import propose_claims, render_claims
+
+    config = load_config()
+    _require_workspace(config, "proposed")
+    try:
+        provider = get_provider(CapabilityClass.EXTRACT_FAST, config)
+        with Storage(config.db_path) as storage:
+            held, rejected = propose_claims(reviewed_hash, speaker, config, storage, provider)
+    except (IngestError, ModelConfigError, ProviderError, ProposalParseError) as exc:
+        typer.echo(f"transcripts claims propose failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(render_claims(held, rejected))
+
+
+@claims_app.command("list")
+def transcript_claims_list() -> None:
+    """Claims still waiting for your confirmation."""
+    configure_logging()
+    from wingman.application.transcript_claims import pending_claims, render_claims
+
+    config = load_config()
+    _require_workspace(config, "listed")
+    with Storage(config.db_path) as storage:
+        typer.echo(render_claims(pending_claims(storage)))
+
+
+@claims_app.command("confirm")
+def transcript_claims_confirm(
+    claim: str = typer.Argument(..., help="The claim's 8-character id."),
+    name: str = typer.Option("", "--name", help="Your own wording for the claim."),
+    detail: str = typer.Option("", "--detail", help="Your own wording for its detail."),
+) -> None:
+    """Store one claim, after reading its quote. The quote itself never changes."""
+    configure_logging()
+    from wingman.application.transcript_claims import confirm_claim
+
+    config = load_config()
+    _require_workspace(config, "changed")
+    try:
+        with Storage(config.db_path) as storage:
+            outcome = confirm_claim(claim, config, storage, name=name, detail=detail)
+    except IngestError as exc:
+        typer.echo(f"transcripts claims confirm failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(outcome)
+
+
+@claims_app.command("reject")
+def transcript_claims_reject(
+    claim: str = typer.Argument(..., help="The claim's 8-character id."),
+) -> None:
+    """Drop one claim; nothing is stored."""
+    configure_logging()
+    from wingman.application.transcript_claims import reject_claim
+
+    config = load_config()
+    _require_workspace(config, "changed")
+    try:
+        with Storage(config.db_path) as storage:
+            dropped = reject_claim(claim, storage)
+    except IngestError as exc:
+        typer.echo(f"transcripts claims reject failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Rejected: {dropped.item.name}. Nothing was stored.")
+
+
 @opportunities_app.command("list")
 def opportunities_list() -> None:
     """List assessed opportunities using the same summaries as MCP."""
@@ -7845,6 +7950,31 @@ def opportunities_history(
         typer.echo(f"opportunities history failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(render_journal(found, events))
+
+
+@opportunities_app.command("diff")
+def opportunities_diff(
+    opportunity: str = typer.Argument(
+        ..., help="Opportunity id (the 8 characters the list prints) or a unique title fragment."
+    ),
+) -> None:
+    """Compare a role's last two assessments, requirement by requirement (#499).
+
+    Says first when the posting and the profile were unchanged but verdicts
+    moved: that points at the assessor, not the job. Local data, no model call.
+    """
+    configure_logging()
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+
+    config = load_config()
+    _require_workspace(config, "compared")
+    try:
+        with Storage(config.db_path) as storage:
+            diff = assessment_diff(opportunity, storage)
+    except IngestError as exc:
+        typer.echo(f"opportunities diff failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(render_assessment_diff(diff))
 
 
 _SUBJECT_KIND_HELP = "initiative or content."

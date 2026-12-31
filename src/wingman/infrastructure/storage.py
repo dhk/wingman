@@ -24,8 +24,9 @@ from wingman.domain.heap import HeapItem
 from wingman.domain.introducer_brief import IntroducerBriefState
 from wingman.domain.loops import Capture, LoopSession
 from wingman.domain.model_usage import ModelUsage
+from wingman.domain.names import name_key
 from wingman.domain.operator_answer import OperatorAnswer
-from wingman.domain.opportunity import Opportunity, OpportunityEvent
+from wingman.domain.opportunity import AssessmentRun, Opportunity, OpportunityEvent
 from wingman.domain.outreach import OutreachBrief
 from wingman.domain.person import ExternalDocument, NewsItem, Person, PersonDossier, PersonOrigin
 from wingman.domain.persona import Persona
@@ -268,8 +269,40 @@ CREATE TABLE IF NOT EXISTS opportunity_journal (
 );
 CREATE INDEX IF NOT EXISTS idx_opportunity_journal_opportunity
     ON opportunity_journal (opportunity_id);
+-- Every assessment of an opportunity, current and superseded (#499). The
+-- opportunities row holds the current one; superseded_by links each earlier
+-- run to the run that replaced it.
+CREATE TABLE IF NOT EXISTS assessment_runs (
+    run_id TEXT PRIMARY KEY,
+    opportunity_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    superseded_by TEXT
+);
+CREATE INDEX IF NOT EXISTS assessment_runs_by_opportunity
+    ON assessment_runs (opportunity_id, created_at);
+-- Stored names that came to share one match key when #635 loosened it.
+-- Never merged: the later row keeps a distinct key and is listed here.
+CREATE TABLE IF NOT EXISTS name_key_collisions (
+    entity TEXT NOT NULL,
+    kept TEXT NOT NULL,
+    renamed TEXT NOT NULL,
+    key TEXT NOT NULL,
+    detected_at TEXT NOT NULL
+);
 -- Which pack file was composed for which opportunity (#498): a lookup,
 -- so a custom --out-dir or a later title change no longer hides a pack.
+-- Profile claims proposed from one speaker's own turns of a filed call
+-- transcript (#394), each waiting for the user to confirm its quote.
+-- Nothing here is in the profile until confirmed.
+CREATE TABLE IF NOT EXISTS transcript_claim_proposals (
+    proposal_id TEXT PRIMARY KEY,
+    source_record_id TEXT NOT NULL,
+    speaker TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS opportunity_packs (
     opportunity_id TEXT NOT NULL,
     path TEXT NOT NULL,
@@ -468,6 +501,7 @@ class Storage:
         self._migrate_document_key()
         self._migrate_value_profile_view()
         self._migrate_about_retention()
+        self._migrate_name_keys()
         self._conn.commit()
 
     def _migrate_model_usage_payers(self) -> None:
@@ -530,6 +564,221 @@ class Storage:
                 "UPDATE company_sources SET payload = ? WHERE company_key = ? AND url = ?",
                 (json.dumps(payload), key, url),
             )
+
+    def _migrate_name_keys(self) -> None:
+        """Re-key every stored name with the loose key (#635), once.
+
+        People, personas, profile items, initiatives and content pieces are
+        re-keyed row by row; company keys are re-keyed as one mapping across
+        every table and payload that holds one, so references stay joined.
+        Nothing is merged. Where two stored names now fold to one key, the
+        oldest keeps it and each later one gets the key plus a ' #' and its
+        own id (or old key), stays reachable under it, and is recorded in
+        name_key_collisions for the user to rename or merge.
+        """
+        self._conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)")
+        inserted = self._conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (name) VALUES (?)", ("635_name_keys",)
+        )
+        if not inserted.rowcount:
+            return
+        now = datetime.now(UTC).isoformat()
+
+        def collide(entity: str, kept: str, renamed: str, key: str) -> None:
+            self._conn.execute(
+                "INSERT INTO name_key_collisions (entity, kept, renamed, key, detected_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (entity, kept, renamed, key, now),
+            )
+
+        # Row-keyed tables: (table, id column, scope columns, unique?)
+        for table, id_col, scope, unique in (
+            ("people", "person_id", (), True),
+            ("personas", "persona_id", (), True),
+            ("subjects", "subject_id", ("kind",), True),
+            ("profile_items", "item_id", ("kind",), False),
+        ):
+            cols = ", ".join((id_col, *scope))
+            rows = self._conn.execute(
+                f"SELECT {cols}, payload FROM {table} ORDER BY created_at, rowid"  # noqa: S608
+            ).fetchall()
+            taken: dict[tuple[str, ...], str] = {}
+            updates = []
+            for row in rows:
+                row_id, scoped, raw = row[0], tuple(row[1:-1]), row[-1]
+                display = str(json.loads(raw).get("name", ""))
+                key = name_key(display)
+                if unique and (*scoped, key) in taken:
+                    collide(table, taken[(*scoped, key)], display, key)
+                    key = f"{key} #{row_id[:8]}"
+                taken.setdefault((*scoped, key), display)
+                updates.append((key, row_id))
+            # Two passes, so a unique index never sees a transient duplicate.
+            self._conn.executemany(
+                f"UPDATE {table} SET name_key = 'pending:' || {id_col} WHERE {id_col} = ?",  # noqa: S608
+                [(row_id,) for _, row_id in updates],
+            )
+            self._conn.executemany(
+                f"UPDATE {table} SET name_key = ? WHERE {id_col} = ?",  # noqa: S608
+                updates,
+            )
+
+        # Company keys: one mapping, old key -> new key, applied everywhere.
+        company_tables = (
+            "company_sources",
+            "research_snapshots",
+            "new_link_events",
+            "pending_job_links",
+            "dossier_state",
+            "company_dossiers",
+        )
+        olds: set[str] = set()
+        for table in company_tables:
+            olds |= {
+                row[0]
+                for row in self._conn.execute(f"SELECT DISTINCT company_key FROM {table}")  # noqa: S608
+            }
+        for table in ("subject_log", "log_links", "subject_objectives"):
+            olds |= {
+                row[0]
+                for row in self._conn.execute(
+                    f"SELECT DISTINCT subject_id FROM {table} WHERE subject_kind = 'company'"  # noqa: S608
+                )
+            }
+        olds |= {
+            row[0]
+            for row in self._conn.execute(
+                "SELECT DISTINCT target_id FROM content_targets WHERE target_kind = 'company'"
+            )
+        }
+        # A company's feed anchor (RFC-029) and its synthesized themes card
+        # are stored under '__company__<key>', derived from the key at read
+        # time. A company known only through them still needs re-keying.
+        prefix = "__company__"
+        for table in ("people", "pov_cards"):
+            olds |= {
+                row[0][len(prefix) :]
+                for row in self._conn.execute(
+                    f"SELECT DISTINCT person_id FROM {table} WHERE substr(person_id, 1, ?) = ?",  # noqa: S608
+                    (len(prefix), prefix),
+                )
+            }
+        mapping: dict[str, str] = {}
+        by_new: dict[str, str] = {}
+        for old in sorted(olds):
+            new = name_key(old)
+            if new in by_new and by_new[new] != old:
+                collide("companies", by_new[new], old, new)
+                new = f"{new} #{old}"
+            by_new.setdefault(new, old)
+            mapping[old] = new
+        changed = {old: new for old, new in mapping.items() if old != new}
+        if not changed:
+            return
+        for table in company_tables:
+            no_payload = table in {"dossier_state", "new_link_events", "pending_job_links"}
+            payload_col = "NULL" if no_payload else "payload"
+            rows = self._conn.execute(
+                f"SELECT rowid, company_key, {payload_col} FROM {table}"  # noqa: S608
+            ).fetchall()
+            for rowid, old, raw in rows:
+                if old not in changed:
+                    continue
+                payload = raw
+                if raw is not None:
+                    data = json.loads(raw)
+                    if data.get("company_key") == old:
+                        data["company_key"] = changed[old]
+                        payload = json.dumps(data)
+                if raw is None:
+                    self._conn.execute(
+                        f"UPDATE {table} SET company_key = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], rowid),
+                    )
+                else:
+                    self._conn.execute(
+                        f"UPDATE {table} SET company_key = ?, payload = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], payload, rowid),
+                    )
+        for table, has_payload in (
+            ("subject_log", True),
+            ("subject_objectives", True),
+            ("log_links", False),
+        ):
+            select = "rowid, subject_id, payload" if has_payload else "rowid, subject_id, NULL"
+            rows = self._conn.execute(
+                f"SELECT {select} FROM {table} WHERE subject_kind = 'company'"  # noqa: S608
+            ).fetchall()
+            for rowid, old, raw in rows:
+                if old not in changed:
+                    continue
+                if has_payload:
+                    data = json.loads(raw)
+                    subject = data.get("subject") or {}
+                    if subject.get("subject_id") == old:
+                        subject["subject_id"] = changed[old]
+                    self._conn.execute(
+                        f"UPDATE {table} SET subject_id = ?, payload = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], json.dumps(data), rowid),
+                    )
+                else:
+                    self._conn.execute(
+                        f"UPDATE {table} SET subject_id = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], rowid),
+                    )
+
+        for rowid, old in self._conn.execute(
+            "SELECT rowid, target_id FROM content_targets WHERE target_kind = 'company'"
+        ).fetchall():
+            if old in changed:
+                self._conn.execute(
+                    "UPDATE content_targets SET target_id = ? WHERE rowid = ?",
+                    (changed[old], rowid),
+                )
+
+        # Re-id the anchor, its themes card, and everything filed under that
+        # id, as a company rename does (research.rename_company).
+        person_tables = [
+            table
+            for (table,) in self._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+            if "person_id" in {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}  # noqa: S608
+        ]
+        for old, new in changed.items():
+            old_id, new_id = prefix + old, prefix + new
+            for table in person_tables:
+                columns = {
+                    row[1]
+                    for row in self._conn.execute(f"PRAGMA table_info({table})")  # noqa: S608
+                }
+                if "payload" in columns:
+                    rows = self._conn.execute(
+                        f"SELECT rowid, payload FROM {table} WHERE person_id = ?",  # noqa: S608
+                        (old_id,),
+                    ).fetchall()
+                    for rowid, raw in rows:
+                        data = json.loads(raw)
+                        if data.get("person_id") == old_id:
+                            data["person_id"] = new_id
+                        self._conn.execute(
+                            f"UPDATE {table} SET person_id = ?, payload = ? WHERE rowid = ?",  # noqa: S608
+                            (new_id, json.dumps(data), rowid),
+                        )
+                else:
+                    self._conn.execute(
+                        f"UPDATE {table} SET person_id = ? WHERE person_id = ?",  # noqa: S608
+                        (new_id, old_id),
+                    )
+
+    def list_name_key_collisions(self) -> list[tuple[str, str, str, str]]:
+        """(entity, kept name, renamed name, shared key) recorded by #635's migration."""
+        return [
+            (row[0], row[1], row[2], row[3])
+            for row in self._conn.execute(
+                "SELECT entity, kept, renamed, key FROM name_key_collisions ORDER BY rowid"
+            )
+        ]
 
     def _migrate_document_key(self) -> None:
         """Pre-RFC-028 databases lack source_records.document_key: add and backfill.
@@ -774,11 +1023,11 @@ class Storage:
             ) from exc
         self._conn.commit()
 
-    def find_active_item(self, kind: ProfileItemKind, name_key: str) -> ProfileItem | None:
+    def find_active_item(self, kind: ProfileItemKind, key: str) -> ProfileItem | None:
         cursor = self._conn.execute(
             "SELECT payload FROM profile_items WHERE kind = ? AND name_key = ? AND status = ?"
             " ORDER BY created_at DESC LIMIT 1",
-            (kind.value, name_key, ItemStatus.ACTIVE.value),
+            (kind.value, name_key(key), ItemStatus.ACTIVE.value),
         )
         row: tuple[str] | None = cursor.fetchone()
         return ProfileItem.model_validate_json(row[0]) if row else None
@@ -859,8 +1108,9 @@ class Storage:
         return Persona.model_validate_json(row[0]) if row else None
 
     def find_persona_by_name(self, name: str) -> Persona | None:
-        name_key = " ".join(name.lower().split())
-        cursor = self._conn.execute("SELECT payload FROM personas WHERE name_key = ?", (name_key,))
+        cursor = self._conn.execute(
+            "SELECT payload FROM personas WHERE name_key = ?", (name_key(name),)
+        )
         row: tuple[str] | None = cursor.fetchone()
         return Persona.model_validate_json(row[0]) if row else None
 
@@ -893,7 +1143,31 @@ class Storage:
         return changed
 
     def save_opportunity(self, opportunity: Opportunity) -> None:
-        """Insert or replace the opportunity for its source record (assessments evolve)."""
+        """Insert or replace the opportunity for its source record (assessments evolve).
+
+        An opportunity already stored under this id is updated in place, its
+        source record included: a re-fetched posting (#499) is a new source
+        record for the same opportunity.
+        """
+        known = self._conn.execute(
+            "SELECT 1 FROM opportunities WHERE opportunity_id = ?",
+            (opportunity.opportunity_id,),
+        ).fetchone()
+        if known is not None:
+            self._conn.execute(
+                "UPDATE opportunities SET source_record_id = ?, title = ?, status = ?,"
+                " payload = ? WHERE opportunity_id = ?",
+                (
+                    opportunity.source_record_id,
+                    opportunity.title,
+                    opportunity.status.value,
+                    opportunity.model_dump_json(),
+                    opportunity.opportunity_id,
+                ),
+            )
+            self._mark_changed("opportunity", opportunity.opportunity_id)
+            self._conn.commit()
+            return
         self._conn.execute(
             "INSERT INTO opportunities"
             " (opportunity_id, source_record_id, title, status, payload, created_at)"
@@ -917,6 +1191,73 @@ class Storage:
         ).fetchone()
         self._mark_changed("opportunity", row[0])
         self._conn.commit()
+
+    def add_transcript_claim_proposal(
+        self, proposal_id: str, source_record_id: str, speaker: str, payload: str
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO transcript_claim_proposals"
+            " (proposal_id, source_record_id, speaker, status, payload, created_at)"
+            " VALUES (?, ?, ?, 'pending', ?, ?)",
+            (proposal_id, source_record_id, speaker, payload, datetime.now(UTC).isoformat()),
+        )
+        self._conn.commit()
+
+    def list_transcript_claim_proposals(
+        self, status: str = "pending"
+    ) -> list[tuple[str, str, str, str]]:
+        """(proposal_id, source_record_id, speaker, payload), oldest first (#394)."""
+        return [
+            (row[0], row[1], row[2], row[3])
+            for row in self._conn.execute(
+                "SELECT proposal_id, source_record_id, speaker, payload"
+                " FROM transcript_claim_proposals WHERE status = ? ORDER BY created_at, rowid",
+                (status,),
+            )
+        ]
+
+    def set_transcript_claim_status(self, proposal_id: str, status: str) -> bool:
+        cursor = self._conn.execute(
+            "UPDATE transcript_claim_proposals SET status = ?"
+            " WHERE proposal_id = ? AND status = 'pending'",
+            (status, proposal_id),
+        )
+        self._conn.commit()
+        return cursor.rowcount == 1
+
+    def record_assessment_run(self, run: AssessmentRun) -> None:
+        """Append a run and mark the opportunity's previous current run superseded (#499)."""
+        self._conn.execute(
+            "UPDATE assessment_runs SET superseded_by = ?"
+            " WHERE opportunity_id = ? AND superseded_by IS NULL",
+            (run.run_id, run.opportunity_id),
+        )
+        self._conn.execute(
+            "INSERT INTO assessment_runs (run_id, opportunity_id, payload, created_at,"
+            " superseded_by) VALUES (?, ?, ?, ?, NULL)",
+            (run.run_id, run.opportunity_id, run.model_dump_json(), run.created_at.isoformat()),
+        )
+        self._conn.commit()
+
+    def list_assessment_runs(self, opportunity_id: str) -> list[AssessmentRun]:
+        """One opportunity's runs, oldest first; the last is current (#499)."""
+        cursor = self._conn.execute(
+            "SELECT payload, superseded_by FROM assessment_runs WHERE opportunity_id = ?"
+            " ORDER BY created_at, rowid",
+            (opportunity_id,),
+        )
+        # superseded_by lives in its own column, set when a later run lands.
+        return [
+            AssessmentRun.model_validate_json(row[0]).model_copy(update={"superseded_by": row[1]})
+            for row in cursor.fetchall()
+        ]
+
+    def count_assessment_runs(self) -> dict[str, int]:
+        """Runs per opportunity id, for the listing's re-assessment count (#499)."""
+        cursor = self._conn.execute(
+            "SELECT opportunity_id, COUNT(*) FROM assessment_runs GROUP BY opportunity_id"
+        )
+        return {row[0]: int(row[1]) for row in cursor.fetchall()}
 
     def find_opportunity_by_source(self, source_record_id: str) -> Opportunity | None:
         cursor = self._conn.execute(
@@ -1021,10 +1362,10 @@ class Storage:
             ) from exc
         self._conn.commit()
 
-    def find_subject(self, kind: SubjectKind, name_key: str) -> Subject | None:
+    def find_subject(self, kind: SubjectKind, key: str) -> Subject | None:
         row = self._conn.execute(
             "SELECT payload FROM subjects WHERE kind = ? AND name_key = ?",
-            (kind.value, name_key),
+            (kind.value, name_key(key)),
         ).fetchone()
         return Subject.model_validate_json(row[0]) if row else None
 
@@ -1338,16 +1679,23 @@ class Storage:
 
     def update_person(self, person: Person) -> None:
         cursor = self._conn.execute(
-            "UPDATE people SET name_key = ?, payload = ? WHERE person_id = ?",
-            (person.name_key, person.model_dump_json(), person.person_id),
+            # A row kept apart by #635's migration ('<key> #<id>') keeps its
+            # distinct key while its name still folds to the shared one.
+            "UPDATE people SET name_key = CASE WHEN name_key = ? || ' #' || substr(person_id, 1, 8)"
+            " THEN name_key ELSE ? END, payload = ? WHERE person_id = ?",
+            (person.name_key, person.name_key, person.model_dump_json(), person.person_id),
         )
         if cursor.rowcount == 0:
             raise KeyError(f"person {person.person_id} does not exist")
         self._mark_changed("person", person.person_id)
         self._conn.commit()
 
-    def find_person_by_name_key(self, name_key: str) -> Person | None:
-        cursor = self._conn.execute("SELECT payload FROM people WHERE name_key = ?", (name_key,))
+    def find_person_by_name_key(self, key: str) -> Person | None:
+        # Normalized here too (#635), so a caller holding an old-style key
+        # still finds the row.
+        cursor = self._conn.execute(
+            "SELECT payload FROM people WHERE name_key = ?", (name_key(key),)
+        )
         row: tuple[str] | None = cursor.fetchone()
         return Person.model_validate_json(row[0]) if row else None
 
@@ -1373,7 +1721,7 @@ class Storage:
         person = self.get_person(person_id)
         if person is None:
             raise KeyError(f"person {person_id} does not exist")
-        new_key = " ".join(new_name.lower().split())
+        new_key = name_key(new_name)
         existing = self.find_person_by_name_key(new_key)
         if existing is not None and existing.person_id != person_id:
             raise DuplicateRecordError(f"a person named {new_name!r} already exists")
