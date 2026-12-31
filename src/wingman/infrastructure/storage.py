@@ -21,6 +21,7 @@ from wingman.domain.corpus import CorpusDocument
 from wingman.domain.delivered_message import DeliveredMessage
 from wingman.domain.examples import Example
 from wingman.domain.heap import HeapItem
+from wingman.domain.introducer_brief import IntroducerBriefState
 from wingman.domain.loops import Capture, LoopSession
 from wingman.domain.model_usage import ModelUsage
 from wingman.domain.operator_answer import OperatorAnswer
@@ -366,6 +367,13 @@ CREATE TABLE IF NOT EXISTS commentary_entries (
 -- does not mean redoing the interview, and so two people in one workspace
 -- get the same briefing. One row; a workspace has one rhythm.
 CREATE TABLE IF NOT EXISTS briefing_schedule (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    payload TEXT NOT NULL,
+    saved_at TEXT NOT NULL
+);
+-- Introducer-brief review state: exclusions are standing rules, approvals
+-- and edits are the only material that may render. One row per workspace.
+CREATE TABLE IF NOT EXISTS introducer_brief_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     payload TEXT NOT NULL,
     saved_at TEXT NOT NULL
@@ -2123,6 +2131,21 @@ class Storage:
     def get_briefing_schedule(self) -> BriefingSchedule | None:
         row = self._conn.execute("SELECT payload FROM briefing_schedule WHERE id = 1").fetchone()
         return BriefingSchedule.model_validate_json(row[0]) if row else None
+
+    def save_introducer_brief_state(self, state: IntroducerBriefState) -> None:
+        self._conn.execute(
+            "INSERT INTO introducer_brief_state (id, payload, saved_at) VALUES (1, ?, ?)"
+            " ON CONFLICT(id) DO UPDATE SET payload = excluded.payload,"
+            " saved_at = excluded.saved_at",
+            (state.model_dump_json(), state.updated_at.isoformat()),
+        )
+        self._conn.commit()
+
+    def get_introducer_brief_state(self) -> IntroducerBriefState:
+        row = self._conn.execute(
+            "SELECT payload FROM introducer_brief_state WHERE id = 1"
+        ).fetchone()
+        return IntroducerBriefState.model_validate_json(row[0]) if row else IntroducerBriefState()
 
     def record_published_artifact(self, artifact: PublishedArtifact) -> None:
         """Remember where this kind of view was published, replacing any

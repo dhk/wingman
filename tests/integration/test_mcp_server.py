@@ -48,6 +48,7 @@ def test_all_tools_are_registered() -> None:
         "artifacts",
         "examples",
         "briefing",
+        "introducer_brief",
         "setup_guide",
         "profile_html",
         "profile_manage",

@@ -3045,6 +3045,64 @@ def briefing(
 
 
 @server.tool()
+def introducer_brief(
+    action: str = "propose",
+    name: str = "",
+    introducer: str = "",
+    decisions: str = "",
+) -> str:
+    """A one-page "who is this person" briefing doc for an introducer —
+    somebody who knows them personally but needs their values and
+    positioning to make good introductions.
+
+    Format: BLUF bullets first (who they are, what they are looking for,
+    intro shapes that fit, a first-person one-liner to lift verbatim),
+    then a short backgrounder. Third-person briefing voice.
+
+    REVIEW IS MANDATORY. action='propose' returns candidate items drawn
+    from the profile, interview captures, and answer bank, each with its
+    source. Walk EVERY candidate with the person via AskUserQuestion —
+    Include / Exclude / Edit — then record verdicts with action='decide'
+    (decisions: one '<candidate_id>=include|exclude|edit:<text>' per
+    line). Only then action='render'. Unapproved material never renders,
+    and an exclusion is a standing rule: it is not re-proposed on
+    regeneration. This tool never shares or sends the doc; handing it to
+    the introducer is the person's own act.
+
+    `name` is the person the doc is about; `introducer` names the reader.
+    """
+    from wingman.application.introducer_brief import (
+        apply_decisions,
+        propose_candidates,
+        render_brief,
+        render_review_packet,
+    )
+
+    config = _ready_config()
+    if config is None:
+        return _NOT_INITIALIZED
+    try:
+        with Storage(config.db_path) as storage:
+            candidates = propose_candidates(storage, name=name)
+            if action == "propose":
+                return render_review_packet(candidates, introducer=introducer)
+            if action == "decide":
+                state = apply_decisions(storage, decisions, candidates)
+                return (
+                    f"Recorded: {len(state.approved)} approved, "
+                    f"{len(state.excluded)} excluded (standing rules), "
+                    f"{len(state.edits)} edited. Render with action='render'."
+                )
+            if action == "render":
+                return render_brief(
+                    candidates, storage.get_introducer_brief_state(), name=name
+                )
+    except IngestError as exc:
+        return f"introducer_brief failed: {exc}"
+    return "introducer_brief: action must be 'propose', 'decide', or 'render'."
+
+
+@server.tool()
 def setup_guide() -> str:
     """How to get started with wingman — call this whenever somebody asks how
     to set it up, what to do first, or what any of this is for (issue #360).
