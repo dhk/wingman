@@ -17,7 +17,11 @@
 set -euo pipefail
 
 say() { printf '==> %s\n' "$*"; }
-die() { echo "ERROR: operator update: $* Their install was left as it was." >&2; exit 1; }
+# Before the pull nothing has changed; after it, the checkout has moved and a
+# failed reinstall can leave a new, unverified build in place (it does not
+# roll back), so the message must not claim the old install survived.
+die() { echo "ERROR: operator update: $* Their checkout and install were left as they were." >&2; exit 1; }
+die_changed() { echo "ERROR: operator update: $* The checkout was updated; the wingman command may now be a new, unverified build." >&2; exit 1; }
 
 OPERATOR="${1:-}"
 [[ "$OPERATOR" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "'$OPERATOR' is not a plain account name."
@@ -44,5 +48,5 @@ branch="$(as_operator git -C "$REPO" rev-parse --abbrev-ref HEAD)" || die "canno
 # fast-forward; wingman-ctl discards it the same way before every pull.
 as_operator git -C "$REPO" checkout -- src/wingman/changelog_data.py 2>/dev/null || true
 as_operator git -C "$REPO" pull --ff-only || die "pull in $REPO did not fast-forward."
-as_operator "$REPO/scripts/wingman-tool-install.sh" "$REPO" || die "reinstall from $REPO failed."
+as_operator "$REPO/scripts/wingman-tool-install.sh" "$REPO" || die_changed "reinstall from $REPO failed."
 say "operator $OPERATOR: checkout and wingman command current ($(as_operator git -C "$REPO" rev-parse --short HEAD))"
