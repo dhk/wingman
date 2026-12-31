@@ -24,8 +24,10 @@ flowchart LR
 ## Local-first is not local-only
 
 Your workspace is one SQLite file plus an inbox and a reports folder on your
-disk, and nothing in it is uploaded wholesale. But several features call out
-by design: model calls go to OpenRouter, semantic search can use Voyage
+disk. Nothing uploads it as a whole unless you authorise Google Drive
+backups, which then send each backup tarball, private imported contacts
+included (`wingman backup --no-drive` keeps a backup local). Several features
+also call out by design: model calls go to OpenRouter, semantic search can use Voyage
 embeddings, and fetching a feed or a careers page makes a request to that
 site. Each of these runs only when you ask for that feature, and most have a
 local or offline alternative. [`SECURITY.md`](SECURITY.md#what-leaves-your-machine)
