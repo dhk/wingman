@@ -1,7 +1,8 @@
 """Job-description assessment: the Phase 2 slice.
 
 Two model steps, each bracketed by deterministic validation:
-read/hash/persist SourceRecord -> requirement extraction -> quote validation ->
+read/hash/persist SourceRecord -> hard-filter check (#500) -> requirement
+extraction -> quote validation ->
 fit assessment -> evidence-ID validation (met/partial without resolvable
 profile evidence is downgraded to unknown) -> persist Opportunity -> fit brief.
 
@@ -34,6 +35,7 @@ from wingman.agents.opportunity_analyst import (
 )
 from wingman.application.evidence import fold_whitespace
 from wingman.application.ingest import IngestError, RejectedItem
+from wingman.application.job_scoring import ScoredOpening, judge_posting, load_criteria
 from wingman.application.pov import CORPUS_PERSON_ID
 from wingman.application.values import new_captures_since
 from wingman.domain import SourceRecord
@@ -41,6 +43,7 @@ from wingman.domain.extraction import ProposedPosting
 from wingman.domain.opportunity import (
     NOT_PUBLISHED,
     FitVerdict,
+    HardFilterVerdict,
     Opportunity,
     PostingDetails,
     Requirement,
@@ -68,9 +71,15 @@ class AssessReport(BaseModel):
     verdicts: dict[str, int]
     downgraded: list[str]
     next_action: str
-    brief_json_path: Path
-    brief_md_path: Path
+    # None when a hard filter stopped the assessment: no brief is written,
+    # because nothing was scored (#500).
+    brief_json_path: Path | None
+    brief_md_path: Path | None
     models: dict[str, str]
+    filtered: HardFilterVerdict | None = None
+    # Why no hard filter was checked, when none was: no saved criteria, or
+    # the caller forced a full assessment. Empty when the check ran.
+    filter_note: str = ""
 
 
 def _read_job(job_path: Path) -> str:
@@ -399,12 +408,79 @@ def fetch_job_posting(url: str, config: Config, fetcher: object = None) -> Path:
     return path
 
 
+def _readable_criteria(config: Config) -> str | None:
+    """The saved criteria, or an IngestError the assess surfaces already report."""
+    try:
+        return load_criteria(config)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise IngestError(
+            f"the job criteria file could not be read ({exc}), so the hard filters could "
+            "not be checked. Nothing was assessed. Fix the file, or ask for a full "
+            "assessment to skip the check."
+        ) from exc
+
+
+def _record_filtered(
+    record: SourceRecord,
+    reused: bool,
+    title: str,
+    judged: ScoredOpening,
+    existing: Opportunity | None,
+    storage: Storage,
+) -> AssessReport:
+    """Save a filtered verdict in place of an assessment (#500)."""
+    verdict = HardFilterVerdict(
+        clause=judged.hard_filter_clause,
+        quote=judged.hard_filter_quote,
+        judged_by=judged.judged_by,
+        prompt_version=judged.prompt_version,
+    )
+    quoted = f' The posting says: "{verdict.quote}".' if verdict.quote else ""
+    next_action = (
+        f"Filtered by your hard filter: {verdict.clause}.{quoted} "
+        "Assess it in full only if this is the exception."
+    )
+    opportunity = Opportunity(
+        title=title,
+        source_record_id=record.record_id,
+        next_action=next_action,
+        requirements=[],
+        assessments=[],
+        filtered=verdict,
+    )
+    if existing is not None:
+        opportunity = opportunity.model_copy(
+            update={"opportunity_id": existing.opportunity_id, "created_at": existing.created_at}
+        )
+    storage.save_opportunity(opportunity)
+    _logger.info(
+        "assess source=%s reused=%s title=%r filtered=%r", record.record_id, reused, title, verdict
+    )
+    return AssessReport(
+        opportunity_id=opportunity.opportunity_id,
+        source_record_id=record.record_id,
+        source_reused=reused,
+        title=title,
+        requirements=0,
+        rejected_requirements=[],
+        verdicts={},
+        downgraded=[],
+        next_action=next_action,
+        brief_json_path=None,
+        brief_md_path=None,
+        models={"synthesize_balanced": verdict.judged_by, "prompts": verdict.prompt_version},
+        filtered=verdict,
+    )
+
+
 def assess_job(
     job_path: Path,
     config: Config,
     storage: Storage,
     extract_provider: ModelProvider,
     assess_provider: ModelProvider,
+    *,
+    force: bool = False,
 ) -> AssessReport:
     items = [i for i in storage.list_profile_items() if i.status is ItemStatus.ACTIVE]
     if not items:
@@ -415,6 +491,33 @@ def assess_job(
     text = _read_job(job_path)
     record, reused = _persist_source(job_path, text, config, storage)
     title = _job_title(text, job_path)
+    existing = storage.find_opportunity_by_source(record.record_id)
+
+    # The same hard filters the overnight judge applies, before the two
+    # costlier calls (#500). A posting that fails one is recorded, not
+    # dropped, so a listing can say why. `force` skips the check, for the
+    # user who wants a full assessment anyway.
+    # Read only when the check runs, so a forced assessment never depends on
+    # the criteria file being readable.
+    criteria = None if force else _readable_criteria(config)
+    filter_note = ""
+    if force:
+        filter_note = "Hard filters were not checked: a full assessment was asked for."
+    elif not criteria:
+        filter_note = "Hard filters were not checked: no job criteria are saved yet."
+    else:
+        try:
+            judged = judge_posting(text, criteria, assess_provider)
+        except IngestError as exc:
+            raise IngestError(
+                f"the hard-filter check failed ({exc}). The source record was preserved; "
+                "nothing else was changed. Re-run to retry, or ask for a full assessment "
+                "to skip the check."
+            ) from exc
+        if judged.filtered:
+            return _record_filtered(
+                record, reused, judged.title.strip() or title, judged, existing, storage
+            )
 
     requirements, rejected, extract_model, posting = _extract_requirements(
         text, record, extract_provider, _fetched_at(job_path, text)
@@ -433,7 +536,6 @@ def assess_job(
     )
     assessments, adjustments = _validate_assessments(response.text, requirements, items)
 
-    existing = storage.find_opportunity_by_source(record.record_id)
     opportunity = Opportunity(
         title=title,
         source_record_id=record.record_id,
@@ -501,4 +603,22 @@ def assess_job(
         brief_json_path=brief_json,
         brief_md_path=brief_md,
         models=models,
+        filter_note=filter_note,
     )
+
+
+def render_assess_result(report: AssessReport) -> str:
+    """What an assess call returns: the fit brief, or the filtered verdict (#500)."""
+    if report.filtered is not None:
+        quoted = f'\nThe posting says: "{report.filtered.quote}"' if report.filtered.quote else ""
+        return (
+            f"Not assessed: {report.title} fails your hard filter "
+            f'"{report.filtered.clause}".{quoted}\n\n'
+            "No requirements were scored and no model call beyond the filter check was made. "
+            "It is recorded as filtered, with this reason, and shows in the opportunity list. "
+            "To assess it in full anyway, ask again with force=true "
+            "('wingman assess --force' on the CLI)."
+        )
+    assert report.brief_md_path is not None
+    brief = Path(report.brief_md_path).read_text(encoding="utf-8")
+    return f"{report.filter_note}\n\n{brief}" if report.filter_note else brief

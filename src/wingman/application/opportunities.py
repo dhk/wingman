@@ -64,6 +64,10 @@ class OpportunitySummary(BaseModel):
     location: str | None = None
     comp_band: str | None = None
     details_captured: bool = False
+    # A hard filter stopped the assessment (#500): the clause and the
+    # posting's words. Nothing was scored, so verdict_counts is empty.
+    filtered_clause: str | None = None
+    filtered_quote: str | None = None
 
 
 def _pack_state(opportunity: Opportunity, storage: Storage) -> tuple[bool, bool]:
@@ -152,6 +156,8 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
                 location=posting.location if posting else None,
                 comp_band=posting.comp_band if posting else None,
                 details_captured=posting is not None,
+                filtered_clause=opportunity.filtered.clause if opportunity.filtered else None,
+                filtered_quote=opportunity.filtered.quote if opportunity.filtered else None,
             )
         )
     return summaries
@@ -171,6 +177,14 @@ def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
     lines = []
     for summary in summaries:
         where = f" @ {summary.company}" if summary.company else ""
+        if summary.filtered_clause is not None:
+            said = f' (posting: "{summary.filtered_quote}")' if summary.filtered_quote else ""
+            lines.append(
+                f"{summary.title}{where}  FILTERED: {summary.filtered_clause}{said}"
+                f"  assessed {summary.assessed_at.date().isoformat()}"
+                f"  ({summary.opportunity_id[:8]})"
+            )
+            continue
         counts = " ".join(f"{key}:{value}" for key, value in summary.verdict_counts.items())
         if summary.pack_composed:
             pack = "pack composed"
@@ -191,5 +205,7 @@ def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
             f"  answers: {summary.answers_linked} linked, ~{summary.answers_matched} (approx)"
             f"  ({summary.opportunity_id[:8]})"
         )
-    lines.append(f"{len(summaries)} opportunities.")
+    filtered = sum(1 for summary in summaries if summary.filtered_clause is not None)
+    suffix = f" ({filtered} filtered by a hard filter)" if filtered else ""
+    lines.append(f"{len(summaries)} opportunities{suffix}.")
     return "\n".join(lines)

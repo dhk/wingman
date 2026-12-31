@@ -105,6 +105,21 @@ class PostingDetails(BaseModel):
     fetched_at: datetime | None = None
 
 
+class HardFilterVerdict(BaseModel):
+    """A posting stopped by one of the person's hard filters at assess time (#500).
+
+    Recorded, not dropped: the clause that fired and the posting's own
+    words that broke it, so a listing can say why rather than show a gap.
+    """
+
+    clause: str
+    quote: str = ""
+    judged_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # Provenance: "provider/model" and the judge's prompt version.
+    judged_by: str = ""
+    prompt_version: str = ""
+
+
 class Opportunity(BaseModel):
     """A role under consideration: requirements, fit assessment, status, next action.
 
@@ -122,6 +137,9 @@ class Opportunity(BaseModel):
     assessments: list[RequirementAssessment]
     # None for anything assessed before #497; those are not backfilled.
     posting: PostingDetails | None = None
+    # Set when assess stopped at a hard filter (#500): requirements and
+    # assessments are then empty, because nothing was scored.
+    filtered: HardFilterVerdict | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

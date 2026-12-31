@@ -386,3 +386,227 @@ def test_a_refetch_records_its_own_fetch_time(workspace: Config) -> None:
     assert got_second.posting.fetched_at == expected
     assert got_first.posting.fetched_at is not None
     assert got_second.posting.fetched_at > got_first.posting.fetched_at
+
+
+# --- #500: the hard filters, checked before scoring ------------------------
+
+_CRITERIA = (
+    "## Hard filters\n- Remote only — no on-site roles, regardless of the work.\n\n"
+    "## Role families\n- Data platform engineering.\n"
+)
+
+
+class _JudgeThenTemplate:
+    """Answers the hard-filter judge with `judgment`, anything else as recorded."""
+
+    def __init__(self, recorded: TemplatedRecordedProvider, judgment: dict[str, object]) -> None:
+        self._recorded = recorded
+        self._judgment = judgment
+        self.judge_calls = 0
+        self.other_calls = 0
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        from wingman.application.job_scoring import JUDGE_SYSTEM_PROMPT
+
+        if request.system == JUDGE_SYSTEM_PROMPT:
+            self.judge_calls += 1
+            return ModelResponse(
+                text=json.dumps(self._judgment), provider="recorded", model="judge", latency_ms=0
+            )
+        self.other_calls += 1
+        return self._recorded.complete(request)
+
+
+def _judgment(hard_filter: str = "", quote: str = "") -> dict[str, object]:
+    return {
+        "title": "Senior Data Engineer",
+        "score": 0 if hard_filter else 80,
+        "wants_score": 80,
+        "hard_filter_failed": hard_filter,
+        "hard_filter_quote": quote,
+        "hard_filter_pay": None,
+        "reasons": ["Role families: data platform work"],
+        "quotes": [],
+    }
+
+
+def _onsite_job(tmp_path: Path) -> Path:
+    job = tmp_path / "onsite.md"
+    job.write_text(
+        (FIXTURE / "job.md").read_text(encoding="utf-8")
+        + "\nThis role is on-site five days a week in our Denver office.\n",
+        encoding="utf-8",
+    )
+    return job
+
+
+def test_a_posting_that_fails_a_hard_filter_is_recorded_not_scored(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.assess import render_assess_result
+    from wingman.application.job_scoring import save_criteria
+    from wingman.application.opportunities import (
+        list_opportunity_summaries,
+        render_opportunity_listing,
+    )
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded,
+        _judgment(
+            "Remote only — no on-site roles",
+            "This role is on-site five days a week in our Denver office.",
+        ),
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        listing = render_opportunity_listing(list_opportunity_summaries(storage, workspace))
+        saved = storage.get_opportunity(report.opportunity_id)
+
+    # One judge call and nothing else: no extraction, no assessment.
+    assert assess.judge_calls == 1 and assess.other_calls == 0
+    assert report.filtered is not None
+    assert report.filtered.clause == "Remote only — no on-site roles"
+    assert "on-site five days a week" in report.filtered.quote
+    assert report.requirements == 0 and report.brief_md_path is None
+    assert saved is not None and saved.filtered is not None and saved.assessments == []
+    assert "FILTERED: Remote only — no on-site roles" in listing
+    assert "1 opportunities (1 filtered by a hard filter)." in listing
+    text = render_assess_result(report)
+    assert text.startswith("Not assessed: ")
+    assert "force=true" in text
+
+
+def test_force_assesses_in_full_and_skips_the_check(workspace: Config, tmp_path: Path) -> None:
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment("Remote only", "on-site five days a week"))
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        first = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        forced = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess, force=True)
+        saved = storage.get_opportunity(forced.opportunity_id)
+
+    assert first.filtered is not None
+    # The same opportunity, now scored, and the forced run made no judge call.
+    assert forced.opportunity_id == first.opportunity_id
+    assert assess.judge_calls == 1
+    assert forced.filtered is None and forced.requirements == 4
+    assert "a full assessment was asked for" in forced.filter_note
+    assert saved is not None and saved.filtered is None
+
+
+def test_a_posting_that_passes_is_assessed_as_before(workspace: Config) -> None:
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment())
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+    assert assess.judge_calls == 1
+    assert report.filtered is None and report.requirements == 4
+    assert report.filter_note == ""
+
+
+def test_a_filter_the_posting_does_not_state_is_overturned_and_scored(
+    workspace: Config,
+) -> None:
+    """The judge's filter must rest on the posting's words (#544): a quote
+    that isn't in the posting overturns it, and the role is assessed."""
+    from wingman.application.job_scoring import save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(recorded, _judgment("Remote only", "on-site in Denver"))
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+    assert report.filtered is None
+    assert report.requirements == 4
+
+
+def test_without_saved_criteria_nothing_is_checked_and_the_report_says_so(
+    workspace: Config,
+) -> None:
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+    assert report.filtered is None
+    assert "no job criteria are saved yet" in report.filter_note
+
+
+def test_a_filtered_role_cannot_be_packed(workspace: Config, tmp_path: Path) -> None:
+    from wingman.application.job_scoring import save_criteria
+    from wingman.application.pack import build_application_pack
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        with pytest.raises(IngestError, match="stopped by your hard filter"):
+            build_application_pack("Senior Data Engineer", workspace, storage)
+
+
+def test_a_filtered_role_is_not_a_positive_anchor_for_scoring(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.job_scoring import _positive_anchors, save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        assert _positive_anchors(storage) == []
+
+
+def test_a_filtered_verdict_records_which_model_and_prompt_judged_it(
+    workspace: Config, tmp_path: Path
+) -> None:
+    from wingman.application.job_scoring import JUDGE_PROMPT_VERSION, save_criteria
+
+    save_criteria(workspace, _CRITERIA)
+    extract, recorded = _providers()
+    assess = _JudgeThenTemplate(
+        recorded, _judgment("Remote only", "on-site five days a week in our Denver office")
+    )
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        report = assess_job(_onsite_job(tmp_path), workspace, storage, extract, assess)
+        saved = storage.get_opportunity(report.opportunity_id)
+    assert saved is not None and saved.filtered is not None
+    assert saved.filtered.judged_by == "recorded/judge"
+    assert saved.filtered.prompt_version == JUDGE_PROMPT_VERSION
+    assert report.models == {
+        "synthesize_balanced": "recorded/judge",
+        "prompts": JUDGE_PROMPT_VERSION,
+    }
+
+
+def test_force_does_not_need_a_readable_criteria_file(workspace: Config) -> None:
+    from wingman.application.job_scoring import criteria_path
+
+    path = criteria_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff\xfe not utf-8")
+    extract, assess = _providers()
+    with Storage(workspace.db_path) as storage:
+        _seed_profile(storage)
+        with pytest.raises(IngestError, match="criteria file could not be read"):
+            assess_job(FIXTURE / "job.md", workspace, storage, extract, assess)
+        forced = assess_job(FIXTURE / "job.md", workspace, storage, extract, assess, force=True)
+    assert forced.requirements == 4
