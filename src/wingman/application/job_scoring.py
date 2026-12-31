@@ -266,6 +266,10 @@ class ScoredOpening(BaseModel):
     # so assess can record each (#500); hard_filter_failed joins the two.
     hard_filter_clause: str = ""
     hard_filter_quote: str = ""
+    # Which model judged it and under which prompt (AGENTS.md provenance),
+    # "provider/model" and JUDGE_PROMPT_VERSION.
+    judged_by: str = ""
+    prompt_version: str = ""
     reasons: list[str] = Field(default_factory=list)
     quotes: list[str] = Field(default_factory=list)
 
@@ -427,6 +431,8 @@ def judge_posting(
         hard_filter_failed=hard_filter,
         hard_filter_clause=clause,
         hard_filter_quote=fold_whitespace(quote) if clause else "",
+        judged_by=f"{response.provider}/{response.model}",
+        prompt_version=JUDGE_PROMPT_VERSION,
         reasons=reasons,
         quotes=quotes,
     )

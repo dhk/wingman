@@ -115,6 +115,9 @@ class HardFilterVerdict(BaseModel):
     clause: str
     quote: str = ""
     judged_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # Provenance: "provider/model" and the judge's prompt version.
+    judged_by: str = ""
+    prompt_version: str = ""
 
 
 class Opportunity(BaseModel):
