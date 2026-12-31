@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from wingman.application.ingest import IngestError
 from wingman.application.people import follow_person
+from wingman.domain.names import name_key
 from wingman.domain.person import Person, PersonDossier, PersonOrigin
 from wingman.infrastructure.storage import Storage
 from wingman.providers.base import ModelProvider, ModelRequest, ModelResponse
@@ -114,8 +115,7 @@ def save_person_dossier(
     unfollowed is not put back on a list."""
     if not content.strip():
         raise IngestError("no dossier content to store — run the deep-dive search first.")
-    name_key = " ".join(name.lower().split())
-    person = storage.find_person_by_name_key(name_key)
+    person = storage.find_person_by_name_key(name_key(name))
     if person is None:
         person = Person(name=name.strip(), origin=PersonOrigin.MANUAL)
         storage.add_person(person)

@@ -25,6 +25,7 @@ from wingman.application.ingest import IngestError
 from wingman.application.similarity import company_key
 from wingman.domain.corpus import CorpusDocument
 from wingman.domain.interview import InterviewDocument
+from wingman.domain.names import name_key
 from wingman.domain.person import ExternalDocument
 from wingman.domain.persona import Persona
 from wingman.domain.pov import PovCard, PovDocumentReference, PovProposal, Stance, StanceDimension
@@ -192,8 +193,7 @@ def _validate_proposal(
 
 def build_pov_card(name: str, storage: Storage, provider: ModelProvider) -> PovReport:
     """Build (or rebuild) the POV card for a person from their stored writing."""
-    name_key = " ".join(name.lower().split())
-    person = storage.find_person_by_name_key(name_key)
+    person = storage.find_person_by_name_key(name_key(name))
     if person is None:
         raise IngestError(f"no person named {name!r}; see 'wingman people list'.")
     documents = storage.list_external_documents(person.person_id)

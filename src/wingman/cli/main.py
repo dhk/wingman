@@ -167,6 +167,7 @@ from wingman.application.triage import (
 )
 from wingman.cli.loops import loop_app
 from wingman.domain.model_usage import Payer
+from wingman.domain.names import name_key
 from wingman.domain.outreach import OutreachPurpose
 from wingman.domain.person import Person
 from wingman.infrastructure import doctor_deep, wispr_auth
@@ -1944,7 +1945,7 @@ def _resolve_person(storage: Storage, name: str, action: str) -> Person:
     candidates = match_people(storage, name)
     if len(candidates) == 1:
         person = candidates[0]
-        if person.name_key != " ".join(name.lower().split()):
+        if person.name_key != name_key(name):
             typer.echo(f"→ {person.name}")
         return person
     if 2 <= len(candidates) <= _PICKER_LIMIT:
@@ -2137,8 +2138,11 @@ def people_list(
 
     config = load_config()
     _require_workspace(config, "listed")
+    from wingman.application.people import name_collision_notes
+
     with Storage(config.db_path) as storage:
         everyone = storage.list_people()
+        notes = name_collision_notes(storage)
     warmth = assess_all(everyone)
     people = [person for person in everyone if not is_company_anchor(person)]
     if watched:
@@ -2161,6 +2165,8 @@ def people_list(
             f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
         )
     typer.echo(f"{len(people)} people.")
+    for note in notes:
+        typer.echo(note)
 
 
 @people_app.command("add-feed")

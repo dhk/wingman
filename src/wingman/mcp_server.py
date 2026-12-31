@@ -188,6 +188,7 @@ from wingman.application.triage import (
     snooze_action,
     unmute_action,
 )
+from wingman.domain.names import name_key
 from wingman.domain.outreach import OutreachPurpose
 from wingman.domain.person import FeedAttribution, FeedKind, FeedSource, Person
 from wingman.infrastructure import wispr_auth
@@ -3857,7 +3858,7 @@ def ingest_transcript(
         if not reviewed_hash:
             return preview + "\nNothing was filed: pass reviewed_hash from the approved preview."
         with Storage(config.db_path) as storage:
-            if storage.find_person_by_name_key(" ".join(note_for.lower().split())) is None:
+            if storage.find_person_by_name_key(name_key(note_for)) is None:
                 found = _find_person(storage, note_for)
                 hint = found if isinstance(found, str) else f"Use the full name {found.name!r}."
                 return preview + "\nNothing was filed: " + hint
@@ -3944,7 +3945,7 @@ def ingest_resume_url(url: str) -> str:
 
 
 def _name_key(name: str) -> str:
-    return " ".join(name.lower().split())
+    return name_key(name)
 
 
 def _find_person(storage: Storage, name: str) -> Person | str:
@@ -4059,8 +4060,11 @@ def people_list(watched_only: bool = False, warmest: bool = False) -> str:
     config = _ready_config()
     if config is None:
         return _NOT_INITIALIZED
+    from wingman.application.people import name_collision_notes
+
     with Storage(config.db_path) as storage:
         everyone = storage.list_people()
+        notes = name_collision_notes(storage)
     warmth = assess_all(everyone)
     people = [person for person in everyone if not is_company_anchor(person)]
     if watched_only:
@@ -4079,7 +4083,7 @@ def people_list(watched_only: bool = False, warmest: bool = False) -> str:
         lines.append(
             f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
         )
-    return "\n".join([*lines, f"{len(people)} people."])
+    return "\n".join([*lines, f"{len(people)} people.", *notes])
 
 
 @server.tool()

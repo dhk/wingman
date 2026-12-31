@@ -29,6 +29,7 @@ from wingman.application.company_feeds import is_company_anchor
 from wingman.application.job_scoring import load_criteria
 from wingman.application.people import FOLLOWING_LIST
 from wingman.application.similarity import company_key
+from wingman.domain.names import name_key
 from wingman.domain.person import Person, PersonOrigin
 from wingman.domain.profile import ItemStatus, ProfileItemKind
 from wingman.infrastructure.broadcast import (
@@ -568,9 +569,7 @@ def _split_people(storage: Storage) -> tuple[list[Person], int, Counter[str]]:
     """
     log_counts = Counter(entry.person_id for entry in storage.list_log_entries())
     followed_keys = {
-        " ".join(name.lower().split())
-        for kind, name in storage.all_watchlist_members()
-        if kind == "person"
+        name_key(name) for kind, name in storage.all_watchlist_members() if kind == "person"
     }
     followed: list[Person] = []
     unfollowed = 0
