@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field
 from wingman.application.corpus import extract_document
 from wingman.application.ingest import IngestError
 from wingman.domain import SourceRecord
+from wingman.domain.names import name_key
 from wingman.domain.person import (
     ConnectionImport,
     ExternalDocument,
@@ -207,7 +208,7 @@ def match_people(storage: Storage, query: str) -> list[Person]:
     token appears among their name's tokens ('Marko' finds 'Marko Klopets';
     'klopets marko' does too). Deterministic and ordered by name.
     """
-    query_key = " ".join(query.lower().split())
+    query_key = name_key(query)
     if not query_key:
         return []
     exact = storage.find_person_by_name_key(query_key)
@@ -274,7 +275,7 @@ def fix_person(current: str, correct_name: str, storage: Storage) -> tuple[Perso
     correct_name = correct_name.strip()
     if not correct_name:
         raise IngestError("correct name is empty.")
-    target_key = " ".join(correct_name.lower().split())
+    target_key = name_key(correct_name)
     target = storage.find_person_by_name_key(target_key)
     if target is not None and target.person_id != person.person_id:
         return storage.merge_person(keep_id=target.person_id, absorb_id=person.person_id), True
@@ -1095,3 +1096,24 @@ def find_people_evidence(
             )
         )
     return hits
+
+
+def name_collision_notes(storage: Storage) -> list[str]:
+    """Lines naming stored names kept apart when #635 loosened the match key.
+
+    Empty when there were none. Listed with people because people are where
+    they are likeliest and where a rename or merge fixes them.
+    """
+    collisions = storage.list_name_key_collisions()
+    if not collisions:
+        return []
+    shown = "; ".join(
+        f"{renamed!r} and {kept!r} ({entity})" for entity, kept, renamed, _ in collisions[:5]
+    )
+    more = f" and {len(collisions) - 5} more" if len(collisions) > 5 else ""
+    return [
+        (
+            f"Kept apart after names started matching without accents or case: {shown}{more}. "
+            "A lookup by that name finds the first; rename or merge if they are one."
+        )
+    ]

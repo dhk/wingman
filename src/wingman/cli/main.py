@@ -2117,8 +2117,11 @@ def people_list(
 
     config = load_config()
     _require_workspace(config, "listed")
+    from wingman.application.people import name_collision_notes
+
     with Storage(config.db_path) as storage:
         everyone = storage.list_people()
+        notes = name_collision_notes(storage)
     warmth = assess_all(everyone)
     people = [person for person in everyone if not is_company_anchor(person)]
     if watched:
@@ -2141,6 +2144,8 @@ def people_list(
             f"{person.name}{detail}{linkedin}{feed}  warmth: {warmth[person.person_id].summary}"
         )
     typer.echo(f"{len(people)} people.")
+    for note in notes:
+        typer.echo(note)
 
 
 @people_app.command("add-feed")

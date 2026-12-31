@@ -24,6 +24,7 @@ from wingman.domain.heap import HeapItem
 from wingman.domain.introducer_brief import IntroducerBriefState
 from wingman.domain.loops import Capture, LoopSession
 from wingman.domain.model_usage import ModelUsage
+from wingman.domain.names import name_key
 from wingman.domain.operator_answer import OperatorAnswer
 from wingman.domain.opportunity import Opportunity, OpportunityEvent
 from wingman.domain.outreach import OutreachBrief
@@ -270,6 +271,15 @@ CREATE INDEX IF NOT EXISTS idx_opportunity_journal_opportunity
     ON opportunity_journal (opportunity_id);
 -- Which pack file was composed for which opportunity (#498): a lookup,
 -- so a custom --out-dir or a later title change no longer hides a pack.
+-- Stored names that came to share one match key when #635 loosened it.
+-- Never merged: the later row keeps a distinct key and is listed here.
+CREATE TABLE IF NOT EXISTS name_key_collisions (
+    entity TEXT NOT NULL,
+    kept TEXT NOT NULL,
+    renamed TEXT NOT NULL,
+    key TEXT NOT NULL,
+    detected_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS opportunity_packs (
     opportunity_id TEXT NOT NULL,
     path TEXT NOT NULL,
@@ -468,6 +478,7 @@ class Storage:
         self._migrate_document_key()
         self._migrate_value_profile_view()
         self._migrate_about_retention()
+        self._migrate_name_keys()
         self._conn.commit()
 
     def _migrate_model_usage_payers(self) -> None:
@@ -530,6 +541,159 @@ class Storage:
                 "UPDATE company_sources SET payload = ? WHERE company_key = ? AND url = ?",
                 (json.dumps(payload), key, url),
             )
+
+    def _migrate_name_keys(self) -> None:
+        """Re-key every stored name with the loose key (#635), once.
+
+        People, personas, profile items, initiatives and content pieces are
+        re-keyed row by row; company keys are re-keyed as one mapping across
+        every table and payload that holds one, so references stay joined.
+        Nothing is merged. Where two stored names now fold to one key, the
+        oldest keeps it and each later one gets the key plus a ' #' and its
+        own id (or old key), stays reachable under it, and is recorded in
+        name_key_collisions for the user to rename or merge.
+        """
+        self._conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)")
+        inserted = self._conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (name) VALUES (?)", ("635_name_keys",)
+        )
+        if not inserted.rowcount:
+            return
+        now = datetime.now(UTC).isoformat()
+
+        def collide(entity: str, kept: str, renamed: str, key: str) -> None:
+            self._conn.execute(
+                "INSERT INTO name_key_collisions (entity, kept, renamed, key, detected_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (entity, kept, renamed, key, now),
+            )
+
+        # Row-keyed tables: (table, id column, scope columns, unique?)
+        for table, id_col, scope, unique in (
+            ("people", "person_id", (), True),
+            ("personas", "persona_id", (), True),
+            ("subjects", "subject_id", ("kind",), True),
+            ("profile_items", "item_id", ("kind",), False),
+        ):
+            cols = ", ".join((id_col, *scope))
+            rows = self._conn.execute(
+                f"SELECT {cols}, payload FROM {table} ORDER BY created_at, rowid"  # noqa: S608
+            ).fetchall()
+            taken: dict[tuple[str, ...], str] = {}
+            updates = []
+            for row in rows:
+                row_id, scoped, raw = row[0], tuple(row[1:-1]), row[-1]
+                display = str(json.loads(raw).get("name", ""))
+                key = name_key(display)
+                if unique and (*scoped, key) in taken:
+                    collide(table, taken[(*scoped, key)], display, key)
+                    key = f"{key} #{row_id[:8]}"
+                taken.setdefault((*scoped, key), display)
+                updates.append((key, row_id))
+            # Two passes, so a unique index never sees a transient duplicate.
+            self._conn.executemany(
+                f"UPDATE {table} SET name_key = 'pending:' || {id_col} WHERE {id_col} = ?",  # noqa: S608
+                [(row_id,) for _, row_id in updates],
+            )
+            self._conn.executemany(
+                f"UPDATE {table} SET name_key = ? WHERE {id_col} = ?",  # noqa: S608
+                updates,
+            )
+
+        # Company keys: one mapping, old key -> new key, applied everywhere.
+        company_tables = (
+            "company_sources",
+            "research_snapshots",
+            "new_link_events",
+            "pending_job_links",
+            "dossier_state",
+            "company_dossiers",
+        )
+        olds: set[str] = set()
+        for table in company_tables:
+            olds |= {
+                row[0]
+                for row in self._conn.execute(f"SELECT DISTINCT company_key FROM {table}")  # noqa: S608
+            }
+        for table in ("subject_log", "log_links", "subject_objectives"):
+            olds |= {
+                row[0]
+                for row in self._conn.execute(
+                    f"SELECT DISTINCT subject_id FROM {table} WHERE subject_kind = 'company'"  # noqa: S608
+                )
+            }
+        mapping: dict[str, str] = {}
+        by_new: dict[str, str] = {}
+        for old in sorted(olds):
+            new = name_key(old)
+            if new in by_new and by_new[new] != old:
+                collide("companies", by_new[new], old, new)
+                new = f"{new} #{old}"
+            by_new.setdefault(new, old)
+            mapping[old] = new
+        changed = {old: new for old, new in mapping.items() if old != new}
+        if not changed:
+            return
+        for table in company_tables:
+            no_payload = table in {"dossier_state", "new_link_events", "pending_job_links"}
+            payload_col = "NULL" if no_payload else "payload"
+            rows = self._conn.execute(
+                f"SELECT rowid, company_key, {payload_col} FROM {table}"  # noqa: S608
+            ).fetchall()
+            for rowid, old, raw in rows:
+                if old not in changed:
+                    continue
+                payload = raw
+                if raw is not None:
+                    data = json.loads(raw)
+                    if data.get("company_key") == old:
+                        data["company_key"] = changed[old]
+                        payload = json.dumps(data)
+                if raw is None:
+                    self._conn.execute(
+                        f"UPDATE {table} SET company_key = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], rowid),
+                    )
+                else:
+                    self._conn.execute(
+                        f"UPDATE {table} SET company_key = ?, payload = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], payload, rowid),
+                    )
+        for table, has_payload in (
+            ("subject_log", True),
+            ("subject_objectives", True),
+            ("log_links", False),
+        ):
+            select = "rowid, subject_id, payload" if has_payload else "rowid, subject_id, NULL"
+            rows = self._conn.execute(
+                f"SELECT {select} FROM {table} WHERE subject_kind = 'company'"  # noqa: S608
+            ).fetchall()
+            for rowid, old, raw in rows:
+                if old not in changed:
+                    continue
+                if has_payload:
+                    data = json.loads(raw)
+                    subject = data.get("subject") or {}
+                    if subject.get("id") == old:
+                        subject["id"] = changed[old]
+                    self._conn.execute(
+                        f"UPDATE {table} SET subject_id = ?, payload = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], json.dumps(data), rowid),
+                    )
+                else:
+                    self._conn.execute(
+                        f"UPDATE {table} SET subject_id = ? WHERE rowid = ?",  # noqa: S608
+                        (changed[old], rowid),
+                    )
+
+    def list_name_key_collisions(self) -> list[tuple[str, str, str, str]]:
+        """(entity, kept name, renamed name, shared key) recorded by #635's migration."""
+        return [
+            (row[0], row[1], row[2], row[3])
+            for row in self._conn.execute(
+                "SELECT entity, kept, renamed, key FROM name_key_collisions ORDER BY rowid"
+            )
+        ]
 
     def _migrate_document_key(self) -> None:
         """Pre-RFC-028 databases lack source_records.document_key: add and backfill.
@@ -859,8 +1023,9 @@ class Storage:
         return Persona.model_validate_json(row[0]) if row else None
 
     def find_persona_by_name(self, name: str) -> Persona | None:
-        name_key = " ".join(name.lower().split())
-        cursor = self._conn.execute("SELECT payload FROM personas WHERE name_key = ?", (name_key,))
+        cursor = self._conn.execute(
+            "SELECT payload FROM personas WHERE name_key = ?", (name_key(name),)
+        )
         row: tuple[str] | None = cursor.fetchone()
         return Persona.model_validate_json(row[0]) if row else None
 
@@ -1338,8 +1503,11 @@ class Storage:
 
     def update_person(self, person: Person) -> None:
         cursor = self._conn.execute(
-            "UPDATE people SET name_key = ?, payload = ? WHERE person_id = ?",
-            (person.name_key, person.model_dump_json(), person.person_id),
+            # A row kept apart by #635's migration ('<key> #<id>') keeps its
+            # distinct key while its name still folds to the shared one.
+            "UPDATE people SET name_key = CASE WHEN name_key = ? || ' #' || substr(person_id, 1, 8)"
+            " THEN name_key ELSE ? END, payload = ? WHERE person_id = ?",
+            (person.name_key, person.name_key, person.model_dump_json(), person.person_id),
         )
         if cursor.rowcount == 0:
             raise KeyError(f"person {person.person_id} does not exist")
@@ -1373,7 +1541,7 @@ class Storage:
         person = self.get_person(person_id)
         if person is None:
             raise KeyError(f"person {person_id} does not exist")
-        new_key = " ".join(new_name.lower().split())
+        new_key = name_key(new_name)
         existing = self.find_person_by_name_key(new_key)
         if existing is not None and existing.person_id != person_id:
             raise DuplicateRecordError(f"a person named {new_name!r} already exists")
