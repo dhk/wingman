@@ -17,6 +17,7 @@ from wingman.application.transcript import (
     parse_transcript,
     render_transcript,
 )
+from wingman.domain.names import name_key
 from wingman.domain.relationship import EvidenceTier
 from wingman.domain.source_record import SourceRecord
 from wingman.infrastructure.config import Config
@@ -74,7 +75,7 @@ def file_transcript(
         raise IngestError(
             "Nothing was filed: preview first, then pass its reviewed_hash for the exact file."
         )
-    person = storage.find_person_by_name_key(" ".join(person_name.lower().split()))
+    person = storage.find_person_by_name_key(name_key(person_name))
     if person is None:
         raise IngestError("Nothing was filed: name an existing person in full; see people_list.")
     previous = storage.find_transcript_filing(person.person_id, reviewed_hash)

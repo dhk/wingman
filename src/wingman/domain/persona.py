@@ -12,6 +12,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from wingman.domain.names import name_key
+
 
 class Persona(BaseModel):
     """Someone the coach is coaching. Deliberately minimal for v1 — a name
@@ -25,4 +27,4 @@ class Persona(BaseModel):
     @property
     def name_key(self) -> str:
         """Case/whitespace-insensitive key for find-or-create by name."""
-        return " ".join(self.name.lower().split())
+        return name_key(self.name)

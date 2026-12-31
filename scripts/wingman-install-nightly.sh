@@ -28,19 +28,30 @@ if [ -z "$ROOT" ] && [ "$(id -u)" -ne 0 ]; then
 fi
 
 install -d -m 755 "$LIB" "$UNITS"
-for script in wingman-nightly-redeploy.sh wingman-redeploy-shared.sh wingman-register-service.sh; do
+for script in wingman-nightly-redeploy.sh wingman-nightly-operator.sh wingman-nightly-notify.sh \
+  wingman-redeploy-shared.sh wingman-register-service.sh; do
   install -m 755 "$SRC/$script" "$LIB/$script"
 done
 
 cat > "$UNITS/wingman-nightly-redeploy.service" <<'UNIT'
 [Unit]
-Description=Redeploy the shared wingman process if main has moved (RFC-092)
+Description=Nightly wingman deploy: the shared process if main has moved, and the operator's checkout (RFC-092, #701)
 Wants=network-online.target
 After=network-online.target
+OnFailure=wingman-nightly-redeploy-failed.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/lib/wingman/wingman-nightly-redeploy.sh
+UNIT
+
+cat > "$UNITS/wingman-nightly-redeploy-failed.service" <<'UNIT'
+[Unit]
+Description=Tell the operator in Todoist that the nightly wingman deploy failed (#701)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/wingman/wingman-nightly-notify.sh
 UNIT
 
 # No Persistent=true: a missed night must not turn into a daytime restart.
@@ -88,6 +99,35 @@ else
   [ -d "$SUDOERS" ] || install -d -m 750 "$SUDOERS"
   install -m 440 "$RULE" "$SUDOERS/wingman-deploy"
   say "deploy rule: $DEPLOY_USER may run 'sudo systemctl start wingman-nightly-redeploy.service'"
+fi
+
+# The nightly job's own settings, read as data (never sourced). Written once
+# and then left alone, so an edit (another operator, a Todoist project) is
+# never overwritten by a re-run.
+CONF_DIR="$ROOT/etc/wingman"
+if [ ! -f "$CONF_DIR/nightly.env" ]; then
+  # Never change an existing /etc/wingman: the shared provisioning sets it
+  # 750 root:wingman, and that mode is the access boundary for what is in
+  # it (the registry, broadcasts). Create it the same restricted way.
+  [ -d "$CONF_DIR" ] || install -d -m 750 "$CONF_DIR"
+  OPERATOR_LINE=""
+  if [ -n "$DEPLOY_USER" ] && [ "$DEPLOY_USER" != root ]; then
+    OPERATOR_LINE="WINGMAN_NIGHTLY_OPERATOR=$DEPLOY_USER"
+  fi
+  cat > "$CONF_DIR/nightly.env" <<CONF
+# Settings for wingman-nightly-redeploy (#701). Read as data, never sourced.
+# The account whose own checkout and wingman command the nightly job updates.
+$OPERATOR_LINE
+# Where a failed run's Todoist task goes. Leave unset to use the shared
+# service's WINGMAN_OPERATOR_TODOIST_TOKEN / _PROJECT_ID (docs/SERVER.md).
+# WINGMAN_NIGHTLY_TODOIST_PROJECT_ID=
+# WINGMAN_NIGHTLY_TODOIST_TOKEN=
+CONF
+  # Root-only: only root's nightly units read it, and it may hold a token.
+  chmod 600 "$CONF_DIR/nightly.env"
+  say "wrote $CONF_DIR/nightly.env${OPERATOR_LINE:+ (operator: $DEPLOY_USER)}"
+else
+  say "kept $CONF_DIR/nightly.env as it is"
 fi
 
 systemctl daemon-reload

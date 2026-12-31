@@ -95,6 +95,12 @@ def build_application_pack(
 ) -> PackReport:
     """Compose and write the pack for one assessed role. Local data only."""
     opportunity = _find_opportunity(query, storage)
+    if opportunity.filtered is not None:
+        raise IngestError(
+            f"{opportunity.title!r} was stopped by your hard filter "
+            f"({opportunity.filtered.clause}), so nothing was assessed to pack. "
+            "Re-assess it with --force first if this is the exception."
+        )
     company_name = company or infer_company_from_title(opportunity.title, storage)
     items = {item.item_id: item for item in storage.list_profile_items()}
     requirements = {req.requirement_id: req for req in opportunity.requirements}
