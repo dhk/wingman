@@ -124,3 +124,67 @@ def test_installer_writes_scripts_and_units(tmp_path: Path) -> None:
     # The zone is explicit: a bare 04:15 is the host's clock zone, which on a
     # UTC host is the middle of the Pacific evening.
     assert "OnCalendar=*-*-* 04:15 America/Los_Angeles" in timer
+
+
+def _install(tmp_path: Path, **extra: str) -> subprocess.CompletedProcess[str]:
+    stubs = tmp_path / "bin"
+    stubs.mkdir(exist_ok=True)
+    _exe(stubs / "systemctl", "exit 0")
+    _exe(stubs / "visudo", f'echo "$@" >> {tmp_path / "visudo.log"}; exit ${{VISUDO_EXIT:-0}}')
+    env = {
+        **os.environ,
+        "PATH": f"{stubs}:{os.environ['PATH']}",
+        "WINGMAN_NIGHTLY_ROOT": str(tmp_path / "root"),
+        "SUDO_USER": "",
+        **extra,
+    }
+    return subprocess.run(
+        ["bash", str(SCRIPTS / "wingman-install-nightly.sh")],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_deploy_user_may_start_only_the_redeploy_unit(tmp_path: Path) -> None:
+    result = _install(tmp_path, SUDO_USER="dhk")
+    assert result.returncode == 0, result.stderr
+    rule_file = tmp_path / "root/etc/sudoers.d/wingman-deploy"
+    rule = rule_file.read_text()
+    # Exactly one command with exact arguments: sudo refuses any other
+    # systemctl call (stop, restart, another unit) under this rule.
+    assert rule.count("\n") == 1
+    assert rule.startswith("dhk ALL=(root) NOPASSWD: /")
+    assert rule.endswith("systemctl start wingman-nightly-redeploy.service\n")
+    assert oct(rule_file.stat().st_mode & 0o777) == "0o440"
+    assert "-cqf" in (tmp_path / "visudo.log").read_text()
+
+
+def test_an_explicit_deploy_user_wins_over_the_sudo_caller(tmp_path: Path) -> None:
+    result = _install(tmp_path, SUDO_USER="dhk", WINGMAN_DEPLOY_USER="ops")
+    assert result.returncode == 0, result.stderr
+    rule = (tmp_path / "root/etc/sudoers.d/wingman-deploy").read_text()
+    assert rule.startswith("ops ALL=(root) NOPASSWD: ")
+
+
+@pytest.mark.parametrize("user", ["", "root"])
+def test_no_rule_without_a_named_non_root_user(tmp_path: Path, user: str) -> None:
+    result = _install(tmp_path, SUDO_USER=user)
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "root/etc/sudoers.d/wingman-deploy").exists()
+    assert "skipping the sudoers rule" in result.stdout
+
+
+@pytest.mark.parametrize("user", ["dhk ALL=(ALL) ALL #", "Bad", "a b", "-x"])
+def test_a_deploy_user_that_is_not_a_plain_name_is_refused(tmp_path: Path, user: str) -> None:
+    result = _install(tmp_path, WINGMAN_DEPLOY_USER=user)
+    assert result.returncode != 0
+    assert not (tmp_path / "root/etc/sudoers.d/wingman-deploy").exists()
+
+
+def test_a_rule_visudo_rejects_is_not_installed(tmp_path: Path) -> None:
+    result = _install(tmp_path, SUDO_USER="dhk", VISUDO_EXIT="1")
+    assert result.returncode != 0
+    assert "visudo rejected" in result.stderr
+    assert not (tmp_path / "root/etc/sudoers.d/wingman-deploy").exists()
