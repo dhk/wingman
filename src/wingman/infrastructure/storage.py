@@ -628,6 +628,18 @@ class Storage:
                 "SELECT DISTINCT target_id FROM content_targets WHERE target_kind = 'company'"
             )
         }
+        # A company's feed anchor (RFC-029) and its synthesized themes card
+        # are stored under '__company__<key>', derived from the key at read
+        # time. A company known only through them still needs re-keying.
+        prefix = "__company__"
+        for table in ("people", "pov_cards"):
+            olds |= {
+                row[0][len(prefix) :]
+                for row in self._conn.execute(
+                    f"SELECT DISTINCT person_id FROM {table} WHERE substr(person_id, 1, ?) = ?",  # noqa: S608
+                    (len(prefix), prefix),
+                )
+            }
         mapping: dict[str, str] = {}
         by_new: dict[str, str] = {}
         for old in sorted(olds):
@@ -700,6 +712,41 @@ class Storage:
                     "UPDATE content_targets SET target_id = ? WHERE rowid = ?",
                     (changed[old], rowid),
                 )
+
+        # Re-id the anchor, its themes card, and everything filed under that
+        # id, as a company rename does (research.rename_company).
+        person_tables = [
+            table
+            for (table,) in self._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+            if "person_id" in {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}  # noqa: S608
+        ]
+        for old, new in changed.items():
+            old_id, new_id = prefix + old, prefix + new
+            for table in person_tables:
+                columns = {
+                    row[1]
+                    for row in self._conn.execute(f"PRAGMA table_info({table})")  # noqa: S608
+                }
+                if "payload" in columns:
+                    rows = self._conn.execute(
+                        f"SELECT rowid, payload FROM {table} WHERE person_id = ?",  # noqa: S608
+                        (old_id,),
+                    ).fetchall()
+                    for rowid, raw in rows:
+                        data = json.loads(raw)
+                        if data.get("person_id") == old_id:
+                            data["person_id"] = new_id
+                        self._conn.execute(
+                            f"UPDATE {table} SET person_id = ?, payload = ? WHERE rowid = ?",  # noqa: S608
+                            (new_id, json.dumps(data), rowid),
+                        )
+                else:
+                    self._conn.execute(
+                        f"UPDATE {table} SET person_id = ? WHERE person_id = ?",  # noqa: S608
+                        (new_id, old_id),
+                    )
 
     def list_name_key_collisions(self) -> list[tuple[str, str, str, str]]:
         """(entity, kept name, renamed name, shared key) recorded by #635's migration."""

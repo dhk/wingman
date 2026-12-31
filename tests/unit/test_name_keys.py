@@ -180,3 +180,60 @@ def test_company_references_in_content_targets_and_subject_payloads_move(
         row = conn2.execute("SELECT subject_id, payload FROM subject_objectives").fetchone()
         assert row[0] == "societe generale"
         assert json.loads(row[1])["subject"]["subject_id"] == "societe generale"
+
+
+def test_a_company_feed_anchor_and_themes_card_move_with_the_key(tmp_path: Path) -> None:
+    """Codex on PR 751: the anchor and themes card are stored under
+    '__company__<key>', so an accented company's must be re-id'd too, with
+    its documents, or its feeds and themes vanish after the migration."""
+    from wingman.application.company_feeds import get_company_anchor
+    from wingman.application.pov import company_card_id
+    from wingman.domain.person import ExternalDocument
+    from wingman.domain.pov import PovCard
+
+    path = tmp_path / "w.db"
+    old_id = "__company__société générale"
+    with Storage(path) as storage:
+        storage.add_person(
+            Person(
+                person_id=old_id,
+                name="Société Générale (company)",
+                company="Société Générale",
+                origin=PersonOrigin.MANUAL,
+            )
+        )
+        storage.add_external_document(
+            ExternalDocument(
+                source_record_id="s1",
+                person_id=old_id,
+                source_type="feed",
+                title="Quarterly note",
+                word_count=2,
+            ),
+            "Quarterly note.",
+        )
+        storage.save_pov_card(
+            PovCard(
+                person_id=old_id,
+                person_name="Société Générale",
+                documents_used=1,
+                provider="scripted",
+                model="m",
+                prompt_version="v",
+            )
+        )
+    conn = sqlite3.connect(path)
+    conn.execute("DELETE FROM schema_migrations WHERE name = '635_name_keys'")
+    conn.commit()
+    conn.close()
+
+    with Storage(path) as storage:
+        anchor = get_company_anchor("Société Générale", storage)
+        assert anchor is not None
+        assert anchor.person_id == "__company__societe generale"
+        assert [d.title for d in storage.list_external_documents(anchor.person_id)] == [
+            "Quarterly note"
+        ]
+        card = storage.get_pov_card(company_card_id("societe generale"))
+        assert card is not None and card.person_id == anchor.person_id
+        assert storage.get_person(old_id) is None
