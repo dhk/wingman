@@ -3094,9 +3094,7 @@ def introducer_brief(
                     f"{len(state.edits)} edited. Render with action='render'."
                 )
             if action == "render":
-                return render_brief(
-                    candidates, storage.get_introducer_brief_state(), name=name
-                )
+                return render_brief(candidates, storage.get_introducer_brief_state(), name=name)
     except IngestError as exc:
         return f"introducer_brief failed: {exc}"
     return "introducer_brief: action must be 'propose', 'decide', or 'render'."
