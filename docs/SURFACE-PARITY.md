@@ -122,6 +122,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `objective review` | `relationship_objective` |  |
 | cli | `objective save` | `relationship_objective` |  |
 | cli | `objective show` | `relationship_objective` |  |
+| cli | `opportunities diff` | `assessment_diff` |  |
 | cli | `opportunities history` | `opportunity_update` |  |
 | cli | `opportunities list` | `opportunities_list` |  |
 | cli | `opportunities update` | `opportunity_update` |  |
@@ -207,6 +208,10 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `watchlist remove` | `watchlist` |  |
 | cli | `watchlist run` | `watchlist` |  |
 | cli | `watchlist show` | `watchlist` |  |
+| cli | `transcripts claims confirm` | `transcript_claims` |  |
+| cli | `transcripts claims list` | `transcript_claims` |  |
+| cli | `transcripts claims propose` | `transcript_claims` |  |
+| cli | `transcripts claims reject` | `transcript_claims` |  |
 | cli | `transcripts intake` |  | Deliberately no tool: a model would not pass transcript text verbatim; the server is to fetch (RFC-094). |
 | cli | `transcripts sources add` | `transcript_sources` |  |
 | cli | `transcripts sources disconnect` | `transcript_sources` | Connecting is browser-only: it needs the signed-in setup page. |
@@ -220,6 +225,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `assess_job` | `assess` |  |
 | mcp | `assess_job_file` | `assess` |  |
 | mcp | `assess_job_url` | `assess` |  |
+| mcp | `assessment_diff` | `opportunities diff` |  |
 | mcp | `backup` | `backup` |  |
 | mcp | `briefing` |  | Deliberately MCP overview for conversation, with no exact CLI operation; today reports release history. |
 | mcp | `career_profile` |  | Deliberately MCP read of the canonical profile; profile CLI subcommands edit/list items. |
@@ -311,6 +317,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `tenant_admin` | `tenant oauth-invite`, `tenant oauth-invite-revoke`, `tenant oauth-invites`, `tenant oauth-pending` | Super-user only (`super_user_refusal`, #658): lists, reserves and revokes invites with preview/confirm; `approve` previews then admits via the optional root helper (RFC-086), else prints the `tenant oauth-approve` command. Never writes the registry itself. |
 | mcp | `tenant_url` | `tenant url` |  |
 | mcp | `tenant_urls` | `tenant urls` |  |
+| mcp | `transcript_claims` | `transcripts claims confirm`, `transcripts claims list`, `transcripts claims propose`, `transcripts claims reject` |  |
 | mcp | `transcript_sources` | `transcripts sources add`, `transcripts sources disconnect`, `transcripts sources list`, `transcripts sources remove`, `transcripts sources test`, `transcripts sources update` |  |
 | mcp | `usage` | `usage` | Tenant-scoped accounting read. |
 | mcp | `usage_all_tenants` | `usage` | Cross-tenant read-only accounting: operator-gated, owner-approved (2026-10-16); refused via operator_only_refusal for ordinary tenants, never tenant administration (RFC-068/RFC-084). |

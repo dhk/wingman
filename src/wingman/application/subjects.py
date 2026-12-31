@@ -36,6 +36,7 @@ from wingman.application.relationship import (
     save_objective,
 )
 from wingman.application.similarity import company_key
+from wingman.domain.names import name_key
 from wingman.domain.relationship import EvidenceTier, Owes
 from wingman.domain.source_record import SourceRecord
 from wingman.domain.subject import (
@@ -81,7 +82,7 @@ def resolve_subject(kind: SubjectKind, ref: str, storage: Storage) -> SubjectRef
     if kind is SubjectKind.OPPORTUNITY:
         opportunity = resolve_opportunity(cleaned, storage)
         return SubjectRef(kind=kind, subject_id=opportunity.opportunity_id, label=opportunity.title)
-    subject = storage.find_subject(kind, cleaned.lower())
+    subject = storage.find_subject(kind, name_key(cleaned))
     if subject is None:
         raise IngestError(
             f"no {kind.value} named {cleaned!r}; add it first "

@@ -64,6 +64,16 @@ class OpportunitySummary(BaseModel):
     location: str | None = None
     comp_band: str | None = None
     details_captured: bool = False
+    # A hard filter stopped the assessment (#500): the clause and the
+    # posting's words. Nothing was scored, so verdict_counts is empty.
+    filtered_clause: str | None = None
+    filtered_quote: str | None = None
+    # How many assessments are recorded for it (#499); 0 for a row saved
+    # before runs were recorded and not re-assessed since.
+    runs: int = 0
+    # Set on a row saved before #499 when a newer row is the same fetched
+    # posting: that row's 8-character id. Such rows are never merged.
+    same_posting_as: str | None = None
 
 
 def _pack_state(opportunity: Opportunity, storage: Storage) -> tuple[bool, bool]:
@@ -114,6 +124,20 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
     if not opportunities:
         return []
     answers = storage.list_answers()
+    runs = storage.count_assessment_runs()
+    from wingman.application.assess import _stored_posting_key
+
+    newest_by_key: dict[str, Opportunity] = {}
+    keys: dict[str, str] = {}
+    for opportunity in opportunities:
+        key = _stored_posting_key(opportunity, config, storage)
+        keys[opportunity.opportunity_id] = key
+        if not key:
+            continue
+        when = opportunity.assessed_at or opportunity.created_at
+        held = newest_by_key.get(key)
+        if held is None or when > (held.assessed_at or held.created_at):
+            newest_by_key[key] = opportunity
     summaries = []
     for opportunity in opportunities:
         posting = opportunity.posting
@@ -142,7 +166,7 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
                 company=company,
                 verdict_counts=verdict_counts,
                 next_action=opportunity.next_action,
-                assessed_at=opportunity.created_at,
+                assessed_at=opportunity.assessed_at or opportunity.created_at,
                 stage=current_stage(events).value,
                 stage_set_at=staged[-1].happened_at if staged else None,
                 pack_composed=pack_composed,
@@ -152,9 +176,32 @@ def list_opportunity_summaries(storage: Storage, config: Config) -> list[Opportu
                 location=posting.location if posting else None,
                 comp_band=posting.comp_band if posting else None,
                 details_captured=posting is not None,
+                filtered_clause=opportunity.filtered.clause if opportunity.filtered else None,
+                filtered_quote=opportunity.filtered.quote if opportunity.filtered else None,
+                runs=runs.get(opportunity.opportunity_id, 0),
+                same_posting_as=_same_posting_as(opportunity, keys, newest_by_key),
             )
         )
     return summaries
+
+
+def _same_posting_as(
+    opportunity: Opportunity, keys: dict[str, str], newest_by_key: dict[str, Opportunity]
+) -> str | None:
+    newest = newest_by_key.get(keys.get(opportunity.opportunity_id, ""))
+    if newest is None or newest.opportunity_id == opportunity.opportunity_id:
+        return None
+    return newest.opportunity_id[:8]
+
+
+def _history(summary: OpportunitySummary) -> str:
+    """The re-assessment count and any older duplicate note (#499)."""
+    parts = []
+    if summary.runs > 1:
+        parts.append(f"assessed {summary.runs} times")
+    if summary.same_posting_as:
+        parts.append(f"older row for the same posting as {summary.same_posting_as}")
+    return f"  ({'; '.join(parts)})" if parts else ""
 
 
 def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
@@ -171,6 +218,14 @@ def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
     lines = []
     for summary in summaries:
         where = f" @ {summary.company}" if summary.company else ""
+        if summary.filtered_clause is not None:
+            said = f' (posting: "{summary.filtered_quote}")' if summary.filtered_quote else ""
+            lines.append(
+                f"{summary.title}{where}  FILTERED: {summary.filtered_clause}{said}"
+                f"  assessed {summary.assessed_at.date().isoformat()}{_history(summary)}"
+                f"  ({summary.opportunity_id[:8]})"
+            )
+            continue
         counts = " ".join(f"{key}:{value}" for key, value in summary.verdict_counts.items())
         if summary.pack_composed:
             pack = "pack composed"
@@ -187,9 +242,11 @@ def render_opportunity_listing(summaries: list[OpportunitySummary]) -> str:
         lines.append(
             f"{summary.title}{where}{place}{pay}  stage: {summary.stage}{since}  [{counts}]"
             f"  next: {summary.next_action}"
-            f"  assessed {summary.assessed_at.date().isoformat()}  {pack}"
+            f"  assessed {summary.assessed_at.date().isoformat()}{_history(summary)}  {pack}"
             f"  answers: {summary.answers_linked} linked, ~{summary.answers_matched} (approx)"
             f"  ({summary.opportunity_id[:8]})"
         )
-    lines.append(f"{len(summaries)} opportunities.")
+    filtered = sum(1 for summary in summaries if summary.filtered_clause is not None)
+    suffix = f" ({filtered} filtered by a hard filter)" if filtered else ""
+    lines.append(f"{len(summaries)} opportunities{suffix}.")
     return "\n".join(lines)
