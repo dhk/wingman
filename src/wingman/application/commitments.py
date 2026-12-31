@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from wingman.application.ingest import IngestError
-from wingman.domain.relationship import Owes
+from wingman.domain.relationship import Owes, RelationshipObjective
 from wingman.infrastructure.storage import Storage
 
 # A "waiting on me" item this old earns a digest nudge, the same way an
@@ -48,6 +48,15 @@ class Commitment:
 def _next_move_key(objective_id: str, next_move: str) -> str:
     digest = hashlib.sha256(next_move.strip().encode("utf-8")).hexdigest()[:12]
     return f"next-move:{objective_id}:{digest}"
+
+
+def next_move_done(objective: RelationshipObjective, storage: Storage) -> bool:
+    """True once the user marked this exact next move done.
+
+    Keyed on the wording, so rewriting the next move opens it again.
+    """
+    key = _next_move_key(objective.objective_id, objective.next_move)
+    return key in storage.done_commitment_keys()
 
 
 def open_commitments(storage: Storage) -> list[Commitment]:

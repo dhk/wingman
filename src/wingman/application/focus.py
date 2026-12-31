@@ -726,8 +726,12 @@ def _person_deep(
         # Objective-driven tickler (RFC-037): fresh material or a stale
         # next-move earns a nudge, citing the objective's own words.
         if person is not None:
+            from wingman.application.commitments import next_move_done
+
             objective = storage.get_objective(person.person_id)
-            if objective is not None:
+            # A next move the user marked done is not asked for again (#435);
+            # fresh posts and news still get their own actions above.
+            if objective is not None and not next_move_done(objective, storage):
                 fresh: list[str] = []
                 if added:
                     fresh.extend(newest_titled)

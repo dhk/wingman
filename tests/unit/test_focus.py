@@ -520,6 +520,31 @@ def test_tickler_fires_on_stale_next_move_without_fresh_material(
     assert "hasn't moved in" in tickler.why
 
 
+def test_a_next_move_marked_done_is_not_asked_for_again(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#435: once the user marks the next move done, the tickler stops
+    asking for it, even with fresh material; a reworded move is open again."""
+    import wingman.application.news as news_module
+    import wingman.application.people as people_module
+    from wingman.application.commitments import mark_done, next_move_done, open_commitments
+    from wingman.application.relationship import save_objective
+
+    config = load_config()
+    monkeypatch.setattr(people_module, "fetch_url", lambda url: FEED)
+    monkeypatch.setattr(news_module, "fetch_url", lambda url: FEED)
+    with Storage(config.db_path) as storage:
+        add_person("Jane Author", storage, substack_url="https://jane.substack.com")
+        storage.watchlist_add(OVERNIGHT_LIST, "person", "Jane Author")
+        save_objective("Jane Author", "Goal.", "Thesis.", "Send the draft.", storage)
+        mark_done(open_commitments(storage)[0].short_id, storage)
+        report = overnight_run(config, storage)
+        assert "relationship:jane author" not in {a.key for a in report.actions}
+
+        objective = save_objective("Jane Author", "Goal.", "Thesis.", "Ask for an intro.", storage)
+        assert not next_move_done(objective, storage)
+
+
 def test_tickler_staleness_boundary_day_before_and_of(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
