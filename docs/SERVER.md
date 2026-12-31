@@ -617,11 +617,14 @@ one per account: `wg redeploy-shared` updates it, and `wg upgrade-all`
 refreshes the operator's own CLI first and then does the same redeploy
 (#375).
 
-The per-account sweep that used to do this — the root-run
-`wingman-upgrade-all` tool with its `wingman-upgrade-all.service` and
-`.timer` system units and `WINGMAN_UPGRADE_USERS` list (#125) — upgraded
-shape-B accounts, and is retired with shape B (#617). A box that still
-has the units can remove them:
+The nightly job below also keeps the operator's own checkout and `wingman`
+command current (#701), so nothing else has to be scheduled. The
+per-account sweep that used to do this, the root-run `wingman-upgrade-all`
+tool with its `wingman-upgrade-all.service` and `.timer` system units and
+`WINGMAN_UPGRADE_USERS` list (#125), is retired with shape B (#617). Once
+the nightly job has run cleanly with `WINGMAN_NIGHTLY_OPERATOR` set
+(`journalctl -u wingman-nightly-redeploy.service` shows "operator …:
+checkout and wingman command current"), remove the old units:
 
 ```bash
 sudo systemctl disable --now wingman-upgrade-all.timer
@@ -1471,9 +1474,14 @@ sudo scripts/wingman-install-nightly.sh
 ```
 
 At 04:15 Pacific (`America/Los_Angeles`, whatever zone the host's clock
-is in) the host's timer compares the commit `/health` reports with the
-head of `main`, and redeploys only if they differ (or the service is not
-answering). Every merge to `main` therefore reaches tenants by the next
+is in) the host's timer runs one job with two halves (#701). First it
+updates the operator's own checkout and `wingman` command, as that account,
+every night: `git pull --ff-only`, then a reinstall from the checkout's own
+lock. It stops nothing, so stdio sessions keep the old build until their
+client restarts. Then it compares the commit `/health` reports with the
+head of `main`, and redeploys the shared process only if they differ (or the
+service is not answering). A failure in the operator half does not hold back
+the shared half, and either failure fails the run. Every merge to `main` therefore reaches tenants by the next
 morning, with no automatic rollback: if the new build does not come up,
 the unit fails and nobody is served until someone acts. Check it with
 `journalctl -u wingman-nightly-redeploy.service`; pause it with
@@ -1484,7 +1492,53 @@ host's own zone (20:15 Pacific on a UTC host); re-run the installer to fix it.
 
 The timer runs root-owned copies in `/usr/local/lib/wingman`. Re-run the
 installer after a change to `wingman-nightly-redeploy.sh`,
-`wingman-redeploy-shared.sh` or `wingman-register-service.sh`.
+`wingman-nightly-operator.sh`, `wingman-nightly-notify.sh`,
+`wingman-redeploy-shared.sh` or `wingman-register-service.sh`. Each run
+compares those copies with the checkout it just deployed and logs a WARNING
+naming any that differ. It never updates them itself, because then a pushed
+commit could change what root runs.
+
+The installer writes `/etc/wingman/nightly.env` once and never overwrites
+it, and it never changes the mode of an existing `/etc/wingman`. `WINGMAN_NIGHTLY_OPERATOR` names the account whose checkout the job
+updates (the account that ran `sudo`). Without it, the job only redeploys
+the shared process and says so.
+
+**When a nightly run fails**, `wingman-nightly-redeploy-failed.service`
+(`OnFailure=`) creates a Todoist task due today, "Wingman: nightly deploy
+failed on <host>". Its description holds the time, the job's last 15 log
+lines and the `journalctl` command. It uses the shared service's
+`WINGMAN_OPERATOR_TODOIST_TOKEN` and `_PROJECT_ID` (below), unless
+`nightly.env` sets `WINGMAN_NIGHTLY_TODOIST_TOKEN` or
+`WINGMAN_NIGHTLY_TODOIST_PROJECT_ID`. The file is root-only (mode 600), so a
+token there stays private. With no token, the journal is the only notice, and a refused
+call is logged as a WARNING. Delivery is best effort and is not retried. To
+check that it works end to end, run
+`sudo systemctl start wingman-nightly-redeploy-failed.service` and look for
+the task.
+
+**Deploying from chat.** The installer also writes
+`/etc/sudoers.d/wingman-deploy`, which lets one account (the one that ran
+`sudo`, or `WINGMAN_DEPLOY_USER`) run exactly
+`sudo systemctl start wingman-nightly-redeploy.service` without a password,
+and nothing else. A Claude session running as that account on the host can
+then deploy when asked: it starts that unit, which runs the same path the
+timer does (stops if the checkout is off `main` or cannot fast-forward, redeploys only
+if `/health` is behind `main`), and then reports the version `/health`
+shows. The rule is checked with `visudo` before it is installed. Remove it
+with `sudo rm /etc/sudoers.d/wingman-deploy`. A host installed before this
+rule existed gets it when the installer is re-run.
+
+**Deploying from chat.** The installer also writes
+`/etc/sudoers.d/wingman-deploy`, which lets one account (the one that ran
+`sudo`, or `WINGMAN_DEPLOY_USER`) run exactly
+`sudo systemctl start wingman-nightly-redeploy.service` without a password,
+and nothing else. A Claude session running as that account on the host can
+then deploy when asked: it starts that unit, which runs the same path the
+timer does (stops if the checkout is off `main` or cannot fast-forward, redeploys only
+if `/health` is behind `main`), and then reports the version `/health`
+shows. The rule is checked with `visudo` before it is installed. Remove it
+with `sudo rm /etc/sudoers.d/wingman-deploy`. A host installed before this
+rule existed gets it when the installer is re-run.
 
 **Redeploying the shared process** by hand (#150's "safe restart
 primitive"; nothing deploys on merge). One command instead of
