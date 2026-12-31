@@ -3931,7 +3931,7 @@ def overnight(
     news provider), embeddings, fresh POV cards, company themes, briefs, and
     exports for everything on the 'overnight' watchlist. Ends in a digest
     under reports/digests/ — what changed, what failed, what to consider
-    following next. Schedule it yourself (launchd/cron — see README);
+    following next. Schedule it yourself (launchd/cron — see docs/INSTALL.md);
     wingman runs no daemon. The digest itself pushes to Drive once you've
     run 'wingman drive auth' (RFC-053, #205) — that adds one upload of a
     file that is already written, and changes nothing about the provider
