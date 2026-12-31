@@ -7867,6 +7867,31 @@ def opportunities_history(
     typer.echo(render_journal(found, events))
 
 
+@opportunities_app.command("diff")
+def opportunities_diff(
+    opportunity: str = typer.Argument(
+        ..., help="Opportunity id (the 8 characters the list prints) or a unique title fragment."
+    ),
+) -> None:
+    """Compare a role's last two assessments, requirement by requirement (#499).
+
+    Says first when the posting and the profile were unchanged but verdicts
+    moved: that points at the assessor, not the job. Local data, no model call.
+    """
+    configure_logging()
+    from wingman.application.assessment_diff import assessment_diff, render_assessment_diff
+
+    config = load_config()
+    _require_workspace(config, "compared")
+    try:
+        with Storage(config.db_path) as storage:
+            diff = assessment_diff(opportunity, storage)
+    except IngestError as exc:
+        typer.echo(f"opportunities diff failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(render_assessment_diff(diff))
+
+
 _SUBJECT_KIND_HELP = "initiative or content."
 
 
