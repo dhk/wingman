@@ -94,6 +94,35 @@ def _todo_markdown(report: CompletenessReport) -> list[str]:
     return lines
 
 
+def _where_you_are_markdown(report: CompletenessReport) -> list[str]:
+    """The initiative readout (docs/COMPLETION-DESIGN.md): three dimensions
+    a person navigates by, completion per initiative, gaps named, counts
+    only where a denominator exists. The next action is always present —
+    no blank slate — even when Things to do is empty."""
+    from wingman.application.initiatives import initiative_readout
+
+    readout = initiative_readout(report)
+    lines = ["## Where you are", ""]
+    for dimension in readout.dimensions:
+        lines.append(f"### {dimension.title}")
+        lines.append("")
+        for initiative in dimension.initiatives:
+            state = "complete" if initiative.complete else "in progress"
+            lines.append(f"- **{initiative.title}** — {state}")
+            for item in initiative.present:
+                lines.append(f"  - {item}")
+            for gap in initiative.gaps:
+                lines.append(f"  - missing: {gap.label}")
+        lines.append("")
+    action = readout.next_action
+    lines.append(f"**Next:** {action.title} — {action.why}")
+    lines.append(f"→ {action.how}")
+    if action.attribution:
+        lines.append(f"_{action.attribution}_")
+    lines.append("")
+    return lines
+
+
 def render_completeness_markdown(report: CompletenessReport) -> str:
     lines = [
         "# Completeness",
@@ -104,6 +133,7 @@ def render_completeness_markdown(report: CompletenessReport) -> str:
         ),
         "",
         *_todo_markdown(report),
+        *_where_you_are_markdown(report),
         "## Career Profile",
         "",
         f"- Roles: {report.career.roles}",
