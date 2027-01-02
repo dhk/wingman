@@ -49,7 +49,20 @@ def rig(tmp_path: Path) -> dict[str, Path]:
         bin_dir / "git",
         f'#!/usr/bin/env bash\n[ "$1" = "pull" ] && echo "git pull" >> {log}\nexit 0\n',
     )
-    _exe(bin_dir / "sudo", f'#!/usr/bin/env bash\necho "sudo $*" >> {log}\nexec "$@"\n')
+    _exe(
+        bin_dir / "sudo",
+        "#!/usr/bin/env bash\n"
+        f'echo "sudo $*" >> {log}\n'
+        # Validation flags are sudo's own, not a command to exec.
+        'case "$1" in -v) exit 0 ;; -n) shift ;; esac\n'
+        'exec "$@"\n',
+    )
+    # A non-root operator, deterministically: the sudo preflight is skipped
+    # for root, and the suite must not depend on who runs it.
+    _exe(
+        bin_dir / "id",
+        '#!/usr/bin/env bash\ncase "$1" in -u) echo 1000 ;; -un) echo operator ;; esac\n',
+    )
     _exe(bin_dir / "wingman", "#!/usr/bin/env bash\nexit 0\n")
     _exe(
         bin_dir / "systemctl",
@@ -189,6 +202,56 @@ def test_the_usage_text_describes_both_halves(rig: dict[str, Path]) -> None:
 
     assert "EVERYTHING on this box" in result.stdout
     assert "shared multi-tenant process" in result.stdout
+
+
+def test_sudo_is_validated_before_anything_is_mutated(rig: dict[str, Path]) -> None:
+    """Sudo used to be discovered at the redeploy step, minutes in, after
+    the CLI refresh had already mutated this account's install — a sudo
+    failure there left a half-upgraded box. Validation now happens first,
+    before the pull, the reinstall, or the redeploy."""
+    result = _run(rig, "upgrade-all")
+
+    assert result.returncode == 0, result.stdout
+    calls = _calls(rig)
+    # No terminal under subprocess, so validation is the non-interactive
+    # cached-credentials check, and it is the very first thing that runs.
+    assert calls[0] == "sudo -n true"
+    assert calls.index("sudo -n true") < calls.index("git pull")
+    assert calls.index("sudo -n true") < _install_index(calls)
+
+
+def test_unavailable_sudo_aborts_before_any_mutation(rig: dict[str, Path]) -> None:
+    """If sudo cannot validate, nothing may be touched: no pull, no
+    reinstall, no redeploy — stale, not half-upgraded."""
+    _exe(rig["bin"] / "sudo", "#!/usr/bin/env bash\nexit 1\n")
+
+    result = _run(rig, "upgrade-all")
+
+    assert result.returncode != 0
+    calls = _calls(rig)
+    assert "git pull" not in calls
+    assert not any(c.startswith("wingman-tool-install.sh") for c in calls)
+    assert "redeployed" not in calls
+    assert "before" in result.stdout
+    assert "anything is touched" in result.stdout
+
+
+def test_no_terminal_never_prompts_and_says_how_to_run_it(rig: dict[str, Path]) -> None:
+    """Unattended runs have nobody to answer a password prompt. They must
+    fail fast with the remedy, never hang and never half-upgrade."""
+    _exe(
+        rig["bin"] / "sudo",
+        f'#!/usr/bin/env bash\necho "sudo $*" >> {rig["log"]}\nexit 1\n',
+    )
+
+    result = _run(rig, "upgrade-all")
+
+    assert result.returncode != 0
+    calls = _calls(rig)
+    # Only the non-interactive check was attempted; no prompt was issued.
+    assert calls == ["sudo -n true"]
+    assert "no terminal" in result.stdout
+    assert "interactively" in result.stdout
 
 
 def test_plain_upgrade_never_touches_the_shared_service(rig: dict[str, Path]) -> None:
