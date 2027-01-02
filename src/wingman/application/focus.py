@@ -444,6 +444,43 @@ def _relationship_review_actions(storage: Storage) -> list[ActionItem]:
     return actions
 
 
+def _stale_commitment_actions(
+    storage: Storage, ticklered: frozenset[str] = frozenset()
+) -> list[ActionItem]:
+    """A commitment waiting on the user for two weeks earns a nudge (#435).
+
+    One triageable action per item, so mute and snooze apply to that one.
+    Only "waiting on me": what someone else owes the user is theirs to send.
+    A next move whose person already got a relationship tickler this run is
+    left to that tickler, so one step has one nudge to snooze or mute;
+    ``ticklered`` names those people.
+    """
+    from wingman.application.commitments import STALE_AFTER_DAYS, open_commitments
+    from wingman.domain.relationship import Owes
+
+    now = datetime.now(UTC)
+    actions: list[ActionItem] = []
+    for item in open_commitments(storage):
+        age = item.age_days(now)
+        if item.owes is not Owes.ME or age < STALE_AFTER_DAYS:
+            continue
+        if item.from_next_move and item.person in ticklered:
+            continue
+        actions.append(
+            ActionItem(
+                what=f"Follow through with {item.person}",
+                why=f'waiting on you for {age} day(s): "{item.text}"',
+                who=item.person,
+                evidence=[
+                    f"done? say so, or: wingman commitments done {item.short_id}",
+                    f"commitment: {item.short_id}",
+                ],
+                key=f"commitment:{item.short_id}",
+            )
+        )
+    return actions
+
+
 def _heap_hot_action(storage: Storage) -> ActionItem | None:
     """Hot heap items sitting unsorted earn one digest nudge (#113); cold
     ones never do — heat is the only judgment captured at drop time, and
@@ -696,8 +733,12 @@ def _person_deep(
         # Objective-driven tickler (RFC-037): fresh material or a stale
         # next-move earns a nudge, citing the objective's own words.
         if person is not None:
+            from wingman.application.commitments import next_move_done
+
             objective = storage.get_objective(person.person_id)
-            if objective is not None:
+            # A next move the user marked done is not asked for again (#435);
+            # fresh posts and news still get their own actions above.
+            if objective is not None and not next_move_done(objective, storage):
                 fresh: list[str] = []
                 if added:
                     fresh.extend(newest_titled)
@@ -770,6 +811,10 @@ def overnight_run(config: Config, storage: Storage, out_dir: Path | None = None)
     if review is not None:
         actions.append(review)
     actions.extend(_relationship_review_actions(storage))
+    ticklered = frozenset(
+        action.who for action in actions if action.key.startswith("relationship:")
+    )
+    actions.extend(_stale_commitment_actions(storage, ticklered))
     heap_action = _heap_hot_action(storage)
     if heap_action is not None:
         actions.append(heap_action)

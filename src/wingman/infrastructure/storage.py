@@ -258,6 +258,12 @@ CREATE TABLE IF NOT EXISTS relationship_log (
     happened_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_relationship_log_person ON relationship_log (person_id);
+-- Commitments the user marked done (#435): a log entry's id, or a next
+-- move's key (which changes when the next move is rewritten).
+CREATE TABLE IF NOT EXISTS commitments_done (
+    item_key TEXT PRIMARY KEY,
+    done_at TEXT NOT NULL
+);
 -- The opportunity journal (RFC-076, #496): append-only stage changes and
 -- working notes. Rows are never updated or deleted by any write path; the
 -- latest row with a stage is the opportunity's current stage.
@@ -2264,6 +2270,17 @@ class Storage:
             (person_id, content_hash),
         ).fetchone()
         return self._log_entry(row[0], row[1]) if row else None
+
+    def mark_commitment_done(self, item_key: str, when: datetime) -> None:
+        """Record that a commitment is done (#435); marking twice keeps the first time."""
+        self._conn.execute(
+            "INSERT OR IGNORE INTO commitments_done (item_key, done_at) VALUES (?, ?)",
+            (item_key, when.isoformat()),
+        )
+        self._conn.commit()
+
+    def done_commitment_keys(self) -> set[str]:
+        return {row[0] for row in self._conn.execute("SELECT item_key FROM commitments_done")}
 
     def list_log_entries(self, person_id: str | None = None) -> list[RelationshipLogEntry]:
         if person_id is None:

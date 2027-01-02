@@ -70,6 +70,7 @@ def test_all_tools_are_registered() -> None:
         "heap",
         "heap_read",
         "commentary",
+        "commitments",
         "resolve_requirement",
         "assess_job",
         "assess_job_file",

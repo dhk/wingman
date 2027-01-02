@@ -46,6 +46,8 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | cli | `commentary remove` | `commentary` |  |
 | cli | `commentary save` | `commentary` |  |
 | cli | `commentary show` | `commentary` |  |
+| cli | `commitments done` | `commitments` |  |
+| cli | `commitments list` | `commitments` |  |
 | cli | `company add-feed` | `company_feed` |  |
 | cli | `company add-source` | `company_source` |  |
 | cli | `company deep-dive` | `company_deep_dive` |  |
@@ -232,6 +234,7 @@ counterpart. Both filing surfaces require the reviewed content hash.
 | mcp | `changes_since` | `changes` |  |
 | mcp | `coach_persona` | `coach-persona` |  |
 | mcp | `commentary` | `commentary find`, `commentary list`, `commentary remove`, `commentary save`, `commentary show` |  |
+| mcp | `commitments` | `commitments done`, `commitments list` |  |
 | mcp | `company_deep_dive` | `company deep-dive` |  |
 | mcp | `company_deep_dive_save` |  | Deliberately MCP save of externally researched evidence; CLI deep-dive runs its own research. |
 | mcp | `company_dossier` | `company dossier` |  |
